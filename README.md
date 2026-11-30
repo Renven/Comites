@@ -3,66 +3,65 @@
 English | [简体中文](README.zh-CN.md)
 
 > **Upstream Source**: Evolved from [jaaasonho/Araneae](https://github.com/jaaasonho/Araneae) (MIT License).
-> **Comites** (Latin for *"Companions"*) expands the original spider companion with a procedural 3D long-haired tabby & white cat **「十三幺」** (switchable between **Realistic** and **Cute** styles), a **pink cat paw** tray/app icon, full **Windows 10/11 desktop support**, **automatic zero-power suspension on display-off / lock / Modern Standby**, **pointer avoidance**, **launch-at-startup**, **spider color presets**, and **Windows rendering optimizations**.
+> **Comites** ([Renven/Comites](https://github.com/Renven/Comites), Latin for *"Companions"*) expands the original project with a procedural 3D long-haired tabby & white cat **「十三幺」** (switchable between **Realistic** and **Cute** styles), a **pink cat paw** tray/app icon, full **Windows 10/11 desktop support**, **automatic zero-power suspension on display-off / lock / Modern Standby**, **pointer avoidance**, **launch-at-startup**, **spider color presets**, and **Windows rendering optimizations**.
 
-A procedural 3D desktop companion that walks, observes, sits, dodges, and dashes across your screen—switchable between the fluffy cat **「十三幺」** and the articulated **spider**. Built with **Tauri 2 + Three.js**, every model, coat texture, fur wisp, and gait is generated purely in code with zero external 3D models or runtime network access.
-
-**[Try the upstream browser demo](https://jaaasonho.github.io/Araneae/)** — runs directly in your browser tab without installation.
-
-![Araneae browser demo showing the spider and behavior controls on a light background](docs/images/browser-demo.jpg)
-
-![Araneae desktop companion floating over another application](docs/images/desktop-demo.jpg)
+A procedural 3D desktop companion that walks, observes, sits, dodges, and dashes across your screen—switchable with one click between the fluffy cat **「十三幺」** and the articulated **spider**. Built with **Tauri 2 + Three.js**, every model, coat texture, fur wisp, and gait is generated purely in code with zero external 3D models or runtime network access.
 
 ---
 
-## Upstream & Fork Enhancements
+## Highlights & Enhancements
 
-This repository preserves compatibility with the upstream macOS app and standalone browser version while adding the following enhancements on `main`:
+While preserving compatibility with macOS and the standalone browser edition, **Comites** adds the following features on `main`:
 
-- **Full Windows Desktop Support (`x64`)**: Verified on Windows 10 (22H2+) and Windows 11 with transparent click-through overlay (`WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`), multi-monitor routing, mixed-DPI seam alignment, system tray integration, and multi-size `icon.ico`.
+- **Procedural 3D Cat「十三幺」& Character Switching**:
+  - Switch seamlessly between **Spider**, **十三幺 · Realistic** (graceful long-haired proportions), and **十三幺 · Cute** (plush chubby proportions) from the tray / menu bar, Control Panel, or browser UI.
+  - Pure-code procedural coat textures & silky fur wisps: inverted-V white face blaze, olive-green eyes with eyeliner & blinking eyelids, pink nose, snowy-white chest mane & paws, dark brown-black tabby saddle, and an articulated plumed bottle-brush tail with a white underside curl.
+  - Smooth four-legged walk / trot / sprint animations, expressive head/ear motions, and an automatic cozy sitting pose when resting.
+- **Pink Cat Paw Branding & Icons**: Custom glossy sakura-pink cat paw SVG, multi-size `icon.ico` / `icon.icns`, and full-color pink paw tray icons on both Windows and macOS.
+- **Full Windows Desktop Support (`x64`)**: Verified on Windows 10 (22H2+) and Windows 11 with transparent click-through overlay (`WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`), multi-monitor routing, mixed-DPI seam alignment, and system tray integration.
 - **Automatic Power / Session Suspension (Windows)**:
   - Monitors display state (`GUID_SESSION_DISPLAY_STATUS`), session lock/unlock (`WTSRegisterSessionNotification` + startup `WTSSessionInfoEx` detection), and sleep / Modern Standby (`RegisterSuspendResumeNotification`) via a hidden top-level Win32 message window.
   - Automatically suspends rendering, timers, and mouse-hook processing across both the floating **pet** window and the **Browser Version (`original`)** window, dropping suspended CPU usage by >99% and GPU utilization to `0%` without altering the user's manual Pause or Hide settings.
   - Uses monotonic power epochs to discard stale cross-suspend frames, async layout/cursor responses, and queued mouse input, resuming smoothly on wake/unlock.
-- **Zero-Polling Pointer Avoidance (Windows)**: Optional **Avoid Pointer** mode (outside Follow mode) checks cursor proximity directly in the low-level mouse hook so the spider darts away when your pointer gets close.
-- **Windows Launch at Startup**: Toggle in the control panel that persists or removes the current-user login entry under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
-- **Custom Colors & 10 Spider Presets**: Pick any custom `#RRGGBB` tint or switch between 10 famous spider presets (*Black Widow, Redknee, Peacock, Wandering, Funnel-Web, Wolf, Golden Orb, Goliath, Huntsman, Crab*) with English and Simplified Chinese UI labels.
-- **Windows Rendering & Power Diagnostics**: Adaptive frame pacing (24–60 FPS), tight 512×512 spider-tracking shadow map, and a process-group CPU/GPU measurement script (`scripts/measure-windows-power.ps1`).
+- **Zero-Polling Pointer Avoidance (Windows)**: Optional **Avoid Pointer** mode (outside Follow mode) checks cursor proximity directly in the low-level mouse hook so the companion darts away when your pointer gets close.
+- **Windows Launch at Startup**: Toggle in the control panel that persists or removes the current-user login entry under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`Comites`).
+- **Custom Colors & 10 Spider Presets**: When using the Spider character, pick any custom `#RRGGBB` tint or switch between 10 famous spider presets (*Black Widow, Redknee, Peacock, Wandering, Funnel-Web, Wolf, Golden Orb, Goliath, Huntsman, Crab*).
+- **Windows Rendering & Power Diagnostics**: Adaptive frame pacing (24–60 FPS), tight 512×512 companion-tracking shadow map, and a process-group CPU/GPU measurement script (`scripts/measure-windows-power.ps1`).
 
 ---
 
 ## Core Features
 
-- **Procedural 3D Spider & Physics**: Articulated eight-legged grounded gait, head/body observation gestures, momentum-based braking, skid marks, and dust particles.
+- **Dual Procedural 3D Companions**: Four-legged feline gait, sitting/blinking/tail-sway animations for **十三幺**, plus articulated eight-legged grounded gait, momentum braking, skid marks, and dust particles for the **spider**.
 - **Three Behavior Modes**: Autonomous patrol (*Patrol*), follow the cursor (*Follow Pointer*), or inspect in place (*Observe*).
 - **Multi-Display Transparent Overlay**: Click-through by default, supporting horizontal, vertical, and staggered monitor arrangements, plus an option to confine movement to the current display.
-- **Appearance & Controls**: Adjustable speed (`0.35×–3.00×`, default `1.25×`), size (`0.35×–2.10×`, default `0.50×`), color/presets, pause, hide, and automatic Simplified Chinese / English UI following the system language.
+- **Appearance & Controls**: Adjustable speed (`0.35×–3.00×`, default `1.25×`), size (`0.35×–2.10×`, default `0.50×`), character switcher, spider color/presets, pause, hide, and automatic Simplified Chinese / English UI following the system language.
 - **Offline & Self-Contained**: Three.js r170 is bundled locally; zero telemetry, accounts, or network requests at runtime.
 
 ---
 
 ## Using the Desktop Companion
 
-On launch, the companion appears on your desktop with a pink cat paw icon in the **system tray (Windows)** or **menu bar (macOS)**. Click it to switch companions (**Spider**, **十三幺 · Realistic**, **十三幺 · Cute**), change modes, or open the Control Panel.
+On launch, the companion appears on your desktop with a **pink cat paw icon** in the **system tray (Windows)** or **menu bar (macOS)**. Click it to switch characters (**Spider**, **十三幺 · Realistic**, **十三幺 · Cute**), change modes, or open the Control Panel.
 
 | Action | Effect |
 | --- | --- |
 | Tray / menu bar or Control Panel → Character | Switch between Spider, 十三幺 · Realistic, and 十三幺 · Cute |
 | Tray / menu bar or Control Panel → Mode | Switch between Patrol, Follow Pointer, and Observe |
 | Windows `Ctrl + click` / macOS `⌘ Command + click` | Dash to the clicked point at up to `3×` speed; click again to redirect |
-| Toggle **Avoid Pointer** *(Windows)* | Make the spider dodge when your cursor approaches (outside Follow mode) |
+| Toggle **Avoid Pointer** *(Windows)* | Make the companion dodge when your cursor approaches (outside Follow mode) |
 | Toggle **Allow Cross-Display Movement** | Restrict or allow roaming, following, and dashing across monitors |
-| Color Picker / Presets | Apply a custom hex tint or one of 10 spider presets (with one-click reset) |
+| Color Picker / Presets *(Spider)* | Apply a custom hex tint or one of 10 spider presets (with one-click reset) |
 | **Pause** / **Hide** (or `Space` in Control Panel) | Stop continuous rendering and ignore movement commands |
 | Toggle **Launch at Startup** *(Windows)* | Add or remove current-user login autostart in `HKCU\...\Run` |
 
 - Regular clicks and double-clicks pass straight through to underlying apps.
 - Manual dashes preserve your active mode; changing modes cancels an active dash.
-- Runtime settings (mode, speed, size, color, pause, hide) stay in memory and reset on relaunch; only Windows **Launch at Startup** is persisted in the user registry.
+- Runtime settings (character, mode, speed, size, color, pause, hide) stay in memory and reset on relaunch; only Windows **Launch at Startup** is persisted in the user registry.
 
 ### Multi-Display, Power & Known Limitations
 
-- **Displays**: Monitors must share an edge for crossing; mirrored displays are treated as one region. Hot-plugging or rearranging displays updates coordinates automatically and recovers the spider onto a visible screen if its display is disconnected.
+- **Displays**: Monitors must share an edge for crossing; mirrored displays are treated as one region. Hot-plugging or rearranging displays updates coordinates automatically and recovers the companion onto a visible screen if its display is disconnected.
 - **Power & Lock Screen (Windows)**: Display-off (`Off`), session lock, and sleep / Modern Standby pause rendering automatically (`Dimmed` keeps running). On lock/unlock or wake, manual Pause and Hide states are preserved intact.
 - **Overlays & Permissions**: Coverage is not guaranteed over lock screens, UAC prompts, exclusive fullscreen games, or other later topmost windows. Due to Windows UIPI, standard-privilege builds cannot receive `Ctrl + click` over elevated (Administrator) windows.
 - **Signing**: Local builds are unsigned (no Authenticode signature or Apple notarization) and include no automatic updater.
@@ -112,10 +111,14 @@ App bundle output: `src-tauri/target/release/bundle/macos/Comites.app`.
 Requires **Node.js 18+** (no `npm install` needed):
 
 ```bash
+# Localhost only
 npm run dev
+
+# Allow access from other devices on the same LAN (PowerShell)
+$env:HOST='0.0.0.0'; node server.mjs
 ```
 
-Open **http://127.0.0.1:4173/** (do not open `dist/index.html` directly because ES Modules require HTTP). Browser controls: **click to move, double-click to dash, `Space` to pause**.
+Open **http://127.0.0.1:4173/** (or `?pet=cat-realistic` / `?pet=cat-cute`; do not open `dist/index.html` directly because ES Modules require HTTP). Browser controls: **click to move, double-click to dash, `Space` to pause**.
 
 ---
 
@@ -123,17 +126,18 @@ Open **http://127.0.0.1:4173/** (do not open `dist/index.html` directly because 
 
 | Path | Responsibility |
 | --- | --- |
-| `dist/app.js` | 3D scene, simulation loop, and top-level Tauri suspend bridge |
-| `dist/organic.js` | Procedural anatomy, color/preset materials, hairs, and 2D fallback |
+| `dist/app.js` | 3D scene, character switching, simulation loop, and top-level Tauri suspend bridge |
+| `dist/cat.js` | Procedural 3D cat「十三幺」(Realistic & Cute styles), UV coat textures, fur wisps, four-legged gait, and 2D fallback |
+| `dist/organic.js` | Procedural spider anatomy, color/preset materials, hairs, and 2D fallback |
 | `dist/motion.js`, `dist/gait.js`, `dist/leg-safety.js` | Kinematics, eight-legged gait, support constraints, and leg clearance |
 | `dist/patrol.js`, `dist/skid-effects.js` | Autonomous patrol, observation gestures, and braking effects |
-| `dist/desktop*.js` | Multi-display routing, viewport cropping, native frame clock, and suspend state sync |
+| `dist/desktop*.js` | Multi-display routing, viewport cropping, native frame clock, i18n, and suspend state sync |
 | `dist/controls.html`, `dist/controls.js` | Desktop control panel UI |
-| `src-tauri/src/main.rs` | Tauri app lifecycle, `FrameClock`, tray menu, and IPC commands |
+| `src-tauri/src/main.rs` | Tauri app lifecycle, `FrameClock`, pink-paw tray menu, and IPC commands |
 | `src-tauri/src/power.rs` | Windows display / lock / Modern Standby monitor and `SuspendState` state machine |
 | `src-tauri/src/interaction.rs` | Global passive mouse hook, click gesture, pointer avoidance, and epoch filtering |
 | `src-tauri/src/desktop.rs`, `autostart.rs`, `settings.rs`, `language.rs` | Native display geometry, Windows autostart, validated settings, and locale detection |
-| `scripts/` | Simulation checks, desktop unit tests, and `measure-windows-power.ps1` |
+| `scripts/` | Simulation checks, desktop & cat unit tests, and `measure-windows-power.ps1` |
 
 ### Checks & Tests
 
@@ -141,19 +145,19 @@ Open **http://127.0.0.1:4173/** (do not open `dist/index.html` directly because 
 # JavaScript syntax check
 npm run check
 
-# Rust formatting, compile check & unit tests (29 tests)
+# Rust formatting, compile check & unit tests (30 tests)
 cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 cargo check --manifest-path src-tauri/Cargo.toml --locked
 cargo test --manifest-path src-tauri/Cargo.toml --locked
 
-# Desktop Node unit tests (32 tests: routing, clock, suspend, viewport, i18n, colors)
-node --test scripts/check-desktop-routing.mjs scripts/check-desktop-clock.mjs scripts/check-desktop-suspend.mjs scripts/check-desktop-viewport.mjs scripts/check-desktop-i18n.mjs scripts/check-desktop-color.mjs
+# Desktop & cat Node unit tests (34 tests: cat, routing, clock, suspend, viewport, i18n, colors)
+node --test scripts/check-cat.mjs scripts/check-desktop-routing.mjs scripts/check-desktop-clock.mjs scripts/check-desktop-suspend.mjs scripts/check-desktop-viewport.mjs scripts/check-desktop-i18n.mjs scripts/check-desktop-color.mjs
 
-# Windows process-group CPU & GPU power sampling (replace <PID> with running shadow-spider-desktop PID)
+# Windows process-group CPU & GPU power sampling (replace <PID> with running comites-desktop PID)
 powershell -ExecutionPolicy Bypass -File scripts/measure-windows-power.ps1 -ProcessId <PID> -Seconds 30
 ```
 
-> **Windows CI**: `.github/workflows/windows.yml` runs JS syntax checks, `cargo fmt --check`, all 6 desktop Node test suites, `cargo check --locked`, and `cargo test --locked` on `windows-latest`. Note that `scripts/check-desktop-motion.mjs` is retained in `npm run desktop:test` but currently fails on the unchanged upstream baseline at `manual-horizontal-slow: patrol took over a manual destination`.
+> **Windows CI**: `.github/workflows/windows.yml` runs JS syntax checks, `cargo fmt --check`, all 7 desktop/cat Node test suites, `cargo check --locked`, and `cargo test --locked` on `windows-latest`. Note that `scripts/check-desktop-motion.mjs` is retained in `npm run desktop:test` but currently fails on the unchanged upstream baseline at `manual-horizontal-slow: patrol took over a manual destination`.
 
 ---
 
