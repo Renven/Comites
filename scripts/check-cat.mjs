@@ -1,0 +1,79 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from '../dist/assets/three.module.js';
+import {createCatAppearance} from '../dist/cat.js';
+import {createContentBounds} from '../dist/desktop-viewport.js';
+import {desktopStrings} from '../dist/desktop-i18n.js';
+
+test('pet selector labels are localized in English and Chinese', () => {
+  const en = desktopStrings('en');
+  const zh = desktopStrings('zh-CN');
+  for (const key of ['petLabel', 'petSpider', 'petCatRealistic', 'petCatCute']) {
+    assert(en[key] && en[key].length > 0, `missing en.${key}`);
+    assert(zh[key] && zh[key].length > 0, `missing zh.${key}`);
+  }
+});
+
+test('both realistic and cute cat styles produce finite animated geometry and valid viewport bounds', () => {
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-640, 640, 360, -360, 0.1, 4000);
+  camera.position.set(0, 1180, 1020);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld(true);
+
+  const cat = createCatAppearance(scene);
+  assert.equal(cat.root.visible, false);
+
+  const measure = createContentBounds(scene, camera);
+  const desktop = {x: 0, y: 0, width: 1280, height: 720};
+  const position = new THREE.Vector3(0, 0, 0);
+  const velocity = new THREE.Vector3(180, 0, 0);
+
+  for (const style of ['realistic', 'cute']) {
+    cat.setStyle(style);
+    cat.setActive(true);
+    assert.equal(cat.root.visible, true);
+    assert.equal(cat.rigs[style].root.visible, true);
+    assert.equal(cat.rigs[style === 'cute' ? 'realistic' : 'cute'].root.visible, false);
+
+    // Walking frames
+    for (let i = 0; i < 20; i++) {
+      cat.update(1 / 60, {
+        position,
+        velocity,
+        heading: 0.4,
+        angularVelocity: 0.3,
+        size: 0.5,
+        speed: 1.25,
+        sprinting: false,
+        gesture: {headYaw: 0.15, headPitch: 0.05},
+        motionPose: {pitch: 0.02},
+        idle: false,
+      });
+    }
+    const walkBounds = measure(desktop);
+    assert(walkBounds.width > 30 && walkBounds.width < 320, `${style} walk width out of range: ${walkBounds.width}`);
+    assert(walkBounds.height > 30 && walkBounds.height < 320, `${style} walk height out of range: ${walkBounds.height}`);
+
+    // Sitting / idle transition
+    const still = new THREE.Vector3(0, 0, 0);
+    for (let i = 0; i < 120; i++) {
+      cat.update(1 / 30, {
+        position,
+        velocity: still,
+        heading: 0.4,
+        angularVelocity: 0,
+        size: 0.5,
+        speed: 1.25,
+        sprinting: false,
+        gesture: {headYaw: -0.2, headPitch: 0.1},
+        motionPose: {pitch: 0},
+        idle: true,
+      });
+    }
+    assert(cat.sitBlend > 0.7, `${style} cat should settle into sitting pose when idle`);
+  }
+
+  cat.setActive(false);
+  assert.equal(cat.root.visible, false);
+});

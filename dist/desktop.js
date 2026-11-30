@@ -79,7 +79,7 @@ function apply(next) {
   const crossingChanged = settings && settings.allowCrossScreen !== next.allowCrossScreen;
   const reroute = settings && (settings.mode !== next.mode || settings.wholeScreen !== next.wholeScreen || crossingChanged);
   const suspended = settings && (settings.paused || !settings.visible);
-  if (settings && settings.size !== next.size) resetCrop = true;
+  if (settings && (settings.size !== next.size || settings.pet !== next.pet)) resetCrop = true;
   settings = next;
   if (reroute && spider) spider.cancelManual();
   if (crossingChanged && spider) {

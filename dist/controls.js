@@ -59,6 +59,16 @@ function render(next) {
   }
   settings = next;
   document.body.classList.toggle('dark', settings.dark);
+  const currentPet = settings.pet ?? 'spider';
+  document.querySelectorAll('[data-pet]').forEach(button => {
+    const selected = button.dataset.pet === currentPet;
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
+  const isSpider = currentPet === 'spider';
+  document.querySelectorAll('.color-section, .preset-section').forEach(section => {
+    section.hidden = !isSpider;
+  });
   document.querySelectorAll('[data-mode]').forEach(button => {
     const selected = button.dataset.mode === settings.mode;
     button.classList.toggle('selected', selected);
@@ -104,6 +114,9 @@ function sendColor(color) {
   flush();
 }
 
+document.querySelectorAll('[data-pet]').forEach(button => {
+  button.addEventListener('click', () => send('pet', button.dataset.pet));
+});
 document.querySelectorAll('[data-mode]').forEach(button => {
   button.addEventListener('click', () => send('mode', button.dataset.mode));
 });

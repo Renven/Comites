@@ -7,6 +7,7 @@
 /Araneae.app
 /output/
 /docs/plans/
+/cat-photos/
 
 # Local environment files and signing credentials.
 .env*

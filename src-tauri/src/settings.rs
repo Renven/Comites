@@ -1,6 +1,14 @@
 use crate::language::Language;
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Pet {
+    Spider,
+    CatRealistic,
+    CatCute,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
@@ -47,6 +55,7 @@ pub const SPIDER_PRESETS: &[&str] = &[
 pub struct Settings {
     pub platform: Platform,
     pub language: Language,
+    pub pet: Pet,
     pub mode: Mode,
     pub speed: f64,
     pub size: f64,
@@ -67,6 +76,7 @@ impl Default for Settings {
         Self {
             platform: Platform::current(),
             language: Language::system(),
+            pet: Pet::Spider,
             mode: Mode::Roam,
             speed: 1.25,
             size: 0.5,
@@ -87,6 +97,7 @@ impl Default for Settings {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", content = "value", rename_all = "camelCase")]
 pub enum Command {
+    Pet(Pet),
     Mode(Mode),
     Speed(f64),
     Size(f64),
@@ -105,6 +116,7 @@ pub enum Command {
 impl Settings {
     pub fn apply(&mut self, command: Command) -> Result<(), String> {
         match command {
+            Command::Pet(value) => self.pet = value,
             Command::Mode(value) => self.mode = value,
             Command::Speed(value) => self.speed = range(value, 0.35, 3.0)?,
             Command::Size(value) => self.size = range(value, 0.35, 2.1)?,
@@ -243,5 +255,15 @@ mod tests {
         settings.apply(Command::Color(None)).unwrap();
         assert_eq!(settings.preset, None);
         assert_eq!(settings.color, None);
+    }
+
+    #[test]
+    fn pet_setting_switches_between_spider_and_both_cat_styles() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.pet, Pet::Spider);
+        for pet in [Pet::CatRealistic, Pet::CatCute, Pet::Spider] {
+            settings.apply(Command::Pet(pet)).unwrap();
+            assert_eq!(settings.pet, pet);
+        }
     }
 }

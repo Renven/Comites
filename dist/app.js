@@ -1,6 +1,7 @@
 import {subscribeSystemSuspend} from './desktop-suspend.js';
 import * as THREE from './assets/three.module.js';
 import {createOrganicAppearance} from './organic.js?v=19';
+import {createCatAppearance} from './cat.js?v=1';
 import {MechanicalMotion} from './motion.js?v=17';
 import {BurstGait,createLegPose,legPose,supportTurn} from './gait.js?v=15';
 import {SkidEffects} from './skid-effects.js?v=13';
@@ -12,7 +13,8 @@ const clamp = THREE.MathUtils.clamp;
 const lerp = THREE.MathUtils.lerp;
 const V = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const maxSprintSpeed=3;
-const state = {mode:'roam',speed:1.25,size:.5,paused:false,feet:false,dark:false};
+const PET_TYPES = new Set(['spider', 'cat-realistic', 'cat-cute']);
+const state = {mode:'roam',pet:'spider',speed:1.25,size:.5,paused:false,feet:false,dark:false};
 let width=innerWidth,height=innerHeight,time=0,restUntil=0,clickUntil=0;
 let sprinting=false;
 const patrol=new PatrolBehavior();
@@ -188,8 +190,9 @@ function updateMotion(dt){
  const s=state.size,driveSpeed=sprinting?maxSprintSpeed:state.speed*(autonomous?patrol.travelFactor:1),gesture=patrol.pose;
  const previousHeading=motion.heading,previousRoot=position.clone();
  motion.tick(dt,{goal,moving,size:s,speed:driveSpeed,mode:sprinting?'sprint':state.mode,sprint:sprinting,skidLimit:skidRoom(goal,velocity,s),preciseArrival:sprinting&&!!window.__spiderDesktop?.preciseArrival});
+ const isCat=state.pet!=='spider';
  const requested=motion.heading-previousHeading;
- const allowed=supportTurn(legs,position,previousHeading,requested);
+ const allowed=isCat?requested:supportTurn(legs,position,previousHeading,requested);
  motion.heading=previousHeading+allowed;motion.appliedAngularVelocity=dt>0?allowed/dt:0;
  if(Math.abs(allowed-requested)>1e-8){
   const pace=velocity.length();velocity.set(-Math.sin(motion.heading)*pace,0,-Math.cos(motion.heading)*pace);
@@ -202,7 +205,11 @@ function updateMotion(dt){
  for(const l of legs)l.hip.position.copy(l.localHip).applyMatrix4(body.matrixWorld);
  gait.tick(dt,position,heading,motion,s,driveSpeed,moving&&!motion.isAtGoal(goal,s)&&goal.distanceTo(position)>25*s/1.5);
  for(const l of legs)solveLeg(l,s);
- appearance.update(s,heading+gesture.bodyYaw,gesture);
+ if(isCat){
+  ensureCat().update(dt,{position,velocity,heading,angularVelocity:motion.appliedAngularVelocity,size:s,speed:driveSpeed,sprinting,gesture,motionPose:motion.pose,idle:idle||settled});
+ }else{
+  appearance.update(s,heading+gesture.bodyYaw,gesture);
+ }
  skidEffects.update(dt,motion,legs,state);
  diagnostic=Math.max(...legs.map(l=>l.foot.distanceTo(l.ideal)/s));
  if(sprinting&&!motion.arriving&&velocity.length()<1&&(motion.isAtGoal(goal,s)||position.distanceTo(goal)<=(window.__spiderDesktop?.manualActive?2:30)*s/1.5)){sprinting=false;clickUntil=time+1.2;}
@@ -212,15 +219,36 @@ function solveLeg(l,s){
  // Organic rendering and contact checks only consume the joint positions.
  const {knee,ankle}=legPose(l,position,heading,s,l.pose),foot=l.foot;
  l.knee.position.copy(knee);l.ankle.position.copy(ankle);
- l.marker.visible=l.dot.visible=state.feet;
+ l.marker.visible=l.dot.visible=state.feet&&state.pet==='spider';
  l.marker.position.set(foot.x,.12,foot.z);l.marker.scale.setScalar(l.stepping?.7:1+Math.max(0,1-l.contactAge/.18)*.7);
  l.dot.position.set(foot.x,.2,foot.z);
 }
 
 // CPU drawing uses the very same articulated 3D pose when WebGL is unavailable.
 function drawCompatible(ctx,dpr){
- appearance.draw(ctx,dpr,width,height,camera,state,position);
+ if(state.pet!=='spider'&&catAppearance){
+  catAppearance.draw(ctx,dpr,width,height,camera,state,position);
+ }else{
+  appearance.draw(ctx,dpr,width,height,camera,state,position);
+ }
  skidEffects.draw(ctx,dpr,width,height,camera,state);
+}
+
+let catAppearance=null;
+function ensureCat(){
+ if(catAppearance)return catAppearance;
+ let seed=591823;
+ const prevRandom=Math.random;
+ Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ try{catAppearance=createCatAppearance(scene);}finally{Math.random=prevRandom;}
+ renderObjects.push({
+  object:catAppearance.root,
+  previousPosition:catAppearance.root.position.clone(),
+  previousQuaternion:catAppearance.root.quaternion.clone(),
+  previousScale:catAppearance.root.scale.clone(),
+  currentPosition:V(),currentQuaternion:new THREE.Quaternion(),currentScale:V()
+ });
+ return catAppearance;
 }
 
 updateMotion(0);
@@ -241,11 +269,14 @@ function renderInterpolated(alpha){
   o.position.lerpVectors(r.previousPosition,r.currentPosition,alpha);o.quaternion.slerpQuaternions(r.previousQuaternion,r.currentQuaternion,alpha);o.scale.lerpVectors(r.previousScale,r.currentScale,alpha);
  }
  for(const r of renderFeet){r.current.copy(r.leg.foot);r.leg.foot.lerpVectors(r.previous,r.current,alpha);}
- body.updateMatrixWorld(true);renderer.render(scene,camera);
+ body.updateMatrixWorld(true);
+ if(catAppearance?.active)catAppearance.root.updateMatrixWorld(true);
+ renderer.render(scene,camera);
  // Display interpolation never feeds back into contact constraints or controller velocity.
  for(const r of renderObjects){r.object.position.copy(r.currentPosition);r.object.quaternion.copy(r.currentQuaternion);r.object.scale.copy(r.currentScale);}
  for(const r of renderFeet)r.leg.foot.copy(r.current);
  body.updateMatrixWorld(true);
+ if(catAppearance?.active)catAppearance.root.updateMatrixWorld(true);
 }
 const tauri = window.self===window.top ? window.__TAURI__ : null;
 const suspendBridge = tauri?.core?.invoke && tauri?.event?.listen ? tauri : null;
@@ -326,19 +357,60 @@ function commandMove(event,fast=false){
 }
 renderer.domElement.addEventListener('pointerdown',event=>commandMove(event));
 renderer.domElement.addEventListener('dblclick',event=>{event.preventDefault();commandMove(event,true);});
-function setMode(mode){state.mode=mode;sprinting=false;clickUntil=0;restUntil=0;motion.wake();document.querySelectorAll('[data-mode]').forEach(b=>{b.classList.toggle('selected',b.dataset.mode===mode);b.setAttribute('aria-pressed',String(b.dataset.mode===mode));});if(mode==='roam')chooseGoal();$('hint').innerHTML=mode==='follow'?'移动光标引导，双击位置全速冲刺':mode==='observe'?'观察它的机械关节与支撑姿态':'单击走过去 · 双击全速冲刺 <span class="key">↗</span>';}
+function setPet(pet){
+ const next=PET_TYPES.has(pet)?pet:'spider';
+ const wasCat=state.pet!=='spider',isCat=next!=='spider';
+ if(state.pet!==next){
+  // Keep the companion anchored at the exact same screen pixel when changing camera pitch.
+  const screenNdc=position.clone().project(camera);
+  const goalNdc=goal.clone().project(camera);
+  state.pet=next;
+  if(wasCat!==isCat){
+   if(isCat)camera.position.set(0,1180,1020);
+   else camera.position.set(0,1600,420);
+   camera.lookAt(0,0,0);camera.updateMatrixWorld(true);
+   raycaster.setFromCamera(new THREE.Vector2(screenNdc.x,screenNdc.y),camera);
+   const anchored=raycaster.ray.intersectPlane(floor,V());
+   if(anchored)position.copy(anchored);
+   raycaster.setFromCamera(new THREE.Vector2(goalNdc.x,goalNdc.y),camera);
+   const anchoredGoal=raycaster.ray.intersectPlane(floor,V());
+   if(anchoredGoal)goal.copy(anchoredGoal);
+   for(const l of legs){l.initialized=false;l.stepping=false;}
+  }
+  body.visible=!isCat;
+  for(const l of legs){
+   l.group.visible=!isCat;
+   if(isCat){l.marker.visible=false;l.dot.visible=false;}
+  }
+  if(isCat){
+   const cat=ensureCat();
+   cat.setStyle(next==='cat-cute'?'cute':'realistic');
+   cat.setActive(true);
+   cat.update(0,{position,velocity,heading,angularVelocity:0,size:state.size,speed:state.speed,sprinting,gesture:patrol.pose,motionPose:motion.pose,idle:state.mode==='observe'});
+  }else if(catAppearance){
+   catAppearance.setActive(false);
+  }
+  capturePreviousPose();
+ }
+ document.querySelectorAll('[data-pet]').forEach(b=>{b.classList.toggle('selected',b.dataset.pet===next);b.setAttribute('aria-pressed',String(b.dataset.pet===next));});
+}
+document.querySelectorAll('[data-pet]').forEach(b=>b.addEventListener('click',()=>setPet(b.dataset.pet)));
+const initialPet=typeof location!=='undefined'?new URLSearchParams(location.search).get('pet'):null;
+if(initialPet&&PET_TYPES.has(initialPet))setPet(initialPet);
+function setMode(mode){state.mode=mode;sprinting=false;clickUntil=0;restUntil=0;motion.wake();document.querySelectorAll('[data-mode]').forEach(b=>{b.classList.toggle('selected',b.dataset.mode===mode);b.setAttribute('aria-pressed',String(b.dataset.mode===mode));});if(mode==='roam')chooseGoal();$('hint').innerHTML=mode==='follow'?'移动光标引导，双击位置全速冲刺':mode==='observe'?'观察它的姿态与微表情':'单击走过去 · 双击全速冲刺 <span class="key">↗</span>';}
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
 $('speed').addEventListener('input',event=>{state.speed=Number(event.target.value);$('speedValue').textContent=state.speed.toFixed(2)+'×';});
 $('size').addEventListener('input',event=>{state.size=Number(event.target.value);$('sizeValue').textContent=state.size.toFixed(2)+'×';});
 $('size').value=state.size;$('sizeValue').textContent=state.size.toFixed(2)+'×';
-$('feet').addEventListener('click',()=>{state.feet=!state.feet;$('feet').setAttribute('aria-pressed',String(state.feet));if(state.paused)legs.forEach(l=>l.marker.visible=l.dot.visible=state.feet);});
+$('feet').addEventListener('click',()=>{state.feet=!state.feet;$('feet').setAttribute('aria-pressed',String(state.feet));if(state.paused)legs.forEach(l=>l.marker.visible=l.dot.visible=state.feet&&state.pet==='spider');});
 function pause(){state.paused=!state.paused;$('pause').innerHTML=state.paused?'继续 <span>▷</span>':'暂停 <span>Ⅱ</span>';$('stateLabel').textContent=state.paused?'已暂停':'正在探索';}
 $('pause').addEventListener('click',pause);
 $('theme').addEventListener('click',()=>{state.dark=!state.dark;document.body.classList.toggle('dark',state.dark);ground.material.opacity=state.dark?.35:.16;renderer.toneMappingExposure=state.dark?1.5:1.25;});
 $('fullscreen').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else $('hint').textContent='当前浏览器暂不支持全屏，可隐藏工具栏观察';}catch{$('hint').textContent='请在独立标签页中使用全屏';}});
 window.addEventListener('keydown',e=>{if(e.code==='Space'&&!['INPUT','BUTTON'].includes(document.activeElement.tagName)){e.preventDefault();pause();}});
 document.addEventListener('visibilitychange',()=>{last=performance.now();});
-window.__spider={state,legs,position,velocity,goal,renderer,camera,scene,motion,gait,appearance,patrol,
+window.__spider={state,legs,position,velocity,goal,renderer,camera,scene,motion,gait,appearance,patrol,setPet,
+ get catAppearance(){return catAppearance;},
  commandMove,
  cancelManual(){sprinting=false;clickUntil=0;motion.skid=null;skidEffects.age=1;
   window.__spiderDesktop?.cancelManual();

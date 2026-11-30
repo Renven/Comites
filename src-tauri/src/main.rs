@@ -7,7 +7,7 @@ mod language;
 mod power;
 mod settings;
 
-use settings::{Command, Mode, Settings};
+use settings::{Command, Mode, Pet, Settings};
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{
@@ -460,6 +460,15 @@ fn relocate(app: &tauri::AppHandle) -> DesktopResult<()> {
 fn menu_action(app: &tauri::AppHandle, id: &str) -> DesktopResult<()> {
     match id {
         "controls" => spawn_open_window(app.clone(), false, None),
+        "pet-spider" => {
+            update(app, Command::Pet(Pet::Spider))?;
+        }
+        "pet-cat-realistic" => {
+            update(app, Command::Pet(Pet::CatRealistic))?;
+        }
+        "pet-cat-cute" => {
+            update(app, Command::Pet(Pet::CatCute))?;
+        }
         "roam" => {
             update(app, Command::Mode(Mode::Roam))?;
         }
@@ -485,6 +494,16 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
         app,
         &[
             &item("controls", language.text("Control Panel", "控制面板"))?,
+            &PredefinedMenuItem::separator(app)?,
+            &item("pet-spider", language.text("Spider", "蜘蛛"))?,
+            &item(
+                "pet-cat-realistic",
+                language.text("十三幺 · Realistic", "十三幺 · 写实"),
+            )?,
+            &item(
+                "pet-cat-cute",
+                language.text("十三幺 · Cute", "十三幺 · 治愈"),
+            )?,
             &PredefinedMenuItem::separator(app)?,
             &item("roam", language.text("Patrol", "自主巡逻"))?,
             &item("follow", language.text("Follow Pointer", "跟随鼠标"))?,

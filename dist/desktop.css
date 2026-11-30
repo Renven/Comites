@@ -17,6 +17,8 @@ html:has(.pet-host), .pet-host { margin: 0; width: 100%; height: 100%; overflow:
 .desktop-controls fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
 .desktop-controls fieldset:disabled { opacity: .55; }
 .desktop-controls .modes { margin-bottom: 23px; }
+.desktop-controls .pet-modes { margin-bottom: 10px; }
+.desktop-controls .color-section[hidden], .desktop-controls .preset-section[hidden] { display: none; }
 .desktop-controls .range-row { margin-bottom: 21px; font-size: 11px; }
 .desktop-controls .range-row > span { width: 56px; }
 .desktop-controls .panel-bottom { margin-top: 7px; }

@@ -1,6 +1,10 @@
 // Drive the original UI so the desktop pet uses its exact behavior and side effects.
 export function applySettings(page, spider, settings) {
   const click = id => page.getElementById(id).click();
+  const pet = settings.pet ?? 'spider';
+  if (spider.setPet && spider.state.pet !== pet) {
+    spider.setPet(pet);
+  }
   if (spider.state.mode !== settings.mode) {
     page.querySelector(`[data-mode="${settings.mode}"]`).click();
   }
