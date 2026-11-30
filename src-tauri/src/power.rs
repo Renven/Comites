@@ -295,7 +295,7 @@ mod platform {
     }
 
     fn run_window(ready: &mpsc::SyncSender<DesktopResult<isize>>) -> DesktopResult<()> {
-        let class: Vec<u16> = "AraneaePowerMonitor\0".encode_utf16().collect();
+        let class: Vec<u16> = "ComitesPowerMonitor\0".encode_utf16().collect();
         unsafe {
             let instance = GetModuleHandleW(null());
             if instance.is_null() {
@@ -381,7 +381,7 @@ mod platform {
         }
         let (ready_tx, ready_rx) = mpsc::sync_channel(1);
         let thread = thread::Builder::new()
-            .name("araneae-power-monitor".into())
+            .name("comites-power-monitor".into())
             .spawn(move || {
                 WINDOW.with(|slot| {
                     *slot.borrow_mut() = Some(WindowState {

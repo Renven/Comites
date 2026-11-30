@@ -1,1 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#35425b"/><stop offset="1" stop-color="#141a27"/></linearGradient><linearGradient id="eye" x2="0" y2="1"><stop stop-color="#fffffd"/><stop offset="1" stop-color="#d4dce8"/></linearGradient><filter id="s"><feDropShadow dy="14" stdDeviation="15" flood-opacity=".4"/></filter></defs><rect x="64" y="64" width="896" height="896" rx="208" fill="url(#bg)"/><g fill="url(#eye)" filter="url(#s)"><ellipse cx="389" cy="506" rx="89" ry="135"/><ellipse cx="627.5" cy="491.5" rx="101.5" ry="150.5"/></g><g fill="#202838"><ellipse cx="428.5" cy="502.5" rx="39.5" ry="59.5"/><ellipse cx="670.5" cy="493" rx="45.5" ry="66"/></g><g fill="#fff" opacity=".73"><ellipse cx="409" cy="466.5" rx="6" ry="7.5"/><ellipse cx="645" cy="450.5" rx="6" ry="7.5"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff4f7"/>
+      <stop offset="100%" stop-color="#ffd9e5"/>
+    </linearGradient>
+    <linearGradient id="pad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffb0c6"/>
+      <stop offset="55%" stop-color="#ff85a6"/>
+      <stop offset="100%" stop-color="#eb6389"/>
+    </linearGradient>
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#b84a69" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="224" fill="url(#bg)" stroke="#f6bdd0" stroke-width="14"/>
+  <g filter="url(#softShadow)">
+    <ellipse cx="268" cy="442" rx="76" ry="102" transform="rotate(-24 268 442)" fill="url(#pad)"/>
+    <ellipse cx="422" cy="318" rx="78" ry="108" transform="rotate(-8 422 318)" fill="url(#pad)"/>
+    <ellipse cx="602" cy="318" rx="78" ry="108" transform="rotate(8 602 318)" fill="url(#pad)"/>
+    <ellipse cx="756" cy="442" rx="76" ry="102" transform="rotate(24 756 442)" fill="url(#pad)"/>
+    <path d="M512 468 C610 468 696 558 712 652 C724 726 672 786 604 780 C562 776 538 752 512 752 C486 752 462 776 420 780 C352 786 300 726 312 652 C328 558 414 468 512 468 Z" fill="url(#pad)"/>
+  </g>
+  <g fill="#ffffff" opacity="0.58">
+    <ellipse cx="246" cy="402" rx="22" ry="34" transform="rotate(-24 246 402)"/>
+    <ellipse cx="400" cy="274" rx="22" ry="36" transform="rotate(-8 400 274)"/>
+    <ellipse cx="580" cy="274" rx="22" ry="36" transform="rotate(8 580 274)"/>
+    <ellipse cx="734" cy="402" rx="22" ry="34" transform="rotate(24 734 402)"/>
+    <ellipse cx="458" cy="548" rx="48" ry="30" transform="rotate(-22 458 548)"/>
+  </g>
+</svg>

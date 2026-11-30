@@ -17,10 +17,10 @@ $ErrorActionPreference = 'Stop'
 $profilePattern = if ($UserDataDirectory) {
     [Regex]::Escape([IO.Path]::GetFullPath($UserDataDirectory).TrimEnd('\'))
 } else {
-    'com\.shadowspider\.desktop'
+    'com\.comites\.desktop'
 }
 
-function Find-AraneaeProcessIds([int]$RootId, [int]$SessionId) {
+function Find-ComitesProcessIds([int]$RootId, [int]$SessionId) {
     $webviews = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe' AND SessionId = $SessionId")
     $ids = [Collections.Generic.HashSet[int]]::new()
     [void]$ids.Add($RootId)
@@ -43,8 +43,8 @@ function Find-AraneaeProcessIds([int]$RootId, [int]$SessionId) {
 }
 
 $root = Get-Process -Id $ProcessId
-if ($root.ProcessName -ne 'shadow-spider-desktop') {
-    throw "PID $ProcessId is not an Araneae desktop process"
+if ($root.ProcessName -ne 'comites-desktop') {
+    throw "PID $ProcessId is not a Comites desktop process"
 }
 
 if ($DelaySeconds -gt 0) {
@@ -64,14 +64,14 @@ $gpuErrors = 0
 $firstCpuSampleAt = $null
 
 while ($true) {
-    $ids = Find-AraneaeProcessIds $ProcessId $root.SessionId
+    $ids = Find-ComitesProcessIds $ProcessId $root.SessionId
     foreach ($id in $ids) {
         try {
             $process = Get-Process -Id $id
             $birth = $process.StartTime
             $cpu = $process.TotalProcessorTime.TotalSeconds
             if ($id -eq $ProcessId -and $birth -ne $root.StartTime) {
-                throw "Araneae PID $ProcessId changed during sampling"
+                throw "Comites PID $ProcessId changed during sampling"
             }
             $key = "$id/$($birth.Ticks)"
             [void]$observedIds.Add($id)

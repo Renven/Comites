@@ -645,7 +645,7 @@ mod platform {
 
         let worker_app = app.clone();
         let worker_thread = std::thread::Builder::new()
-            .name("araneae-click-worker".into())
+            .name("comites-click-worker".into())
             .spawn(move || {
                 let mut gesture = ClickGesture::default();
                 let mut gesture_epoch = POWER_EPOCH.load(Ordering::Acquire);
@@ -666,7 +666,7 @@ mod platform {
 
         let (ready_tx, ready_rx) = mpsc::sync_channel::<Result<u32, String>>(1);
         let hook_thread = std::thread::Builder::new()
-            .name("araneae-mouse-hook".into())
+            .name("comites-mouse-hook".into())
             .spawn(move || {
                 // Force creation of the thread message queue before signaling readiness.
                 let mut msg = MSG {

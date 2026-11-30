@@ -323,6 +323,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "comites-desktop"
+version = "12.0.0"
+dependencies = [
+ "block2",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "serde",
+ "tauri",
+ "tauri-build",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "convert_case"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2968,20 +2982,6 @@ dependencies = [
  "cfg-if",
  "cpufeatures",
  "digest",
-]
-
-[[package]]
-name = "shadow-spider-desktop"
-version = "12.0.0"
-dependencies = [
- "block2",
- "objc2",
- "objc2-app-kit",
- "objc2-foundation",
- "serde",
- "tauri",
- "tauri-build",
- "windows-sys 0.61.2",
 ]
 
 [[package]]

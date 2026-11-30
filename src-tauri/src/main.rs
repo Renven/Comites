@@ -355,7 +355,7 @@ fn open_window(app: &tauri::AppHandle, original: bool) -> DesktopResult<()> {
     let (label, title, url, width, height) = if original {
         (
             "original",
-            language.text("Araneae · Browser Version", "Araneae · 完整原版"),
+            language.text("Comites · Browser Version", "Comites · 完整原版"),
             "index.html",
             1200.0,
             800.0,
@@ -363,7 +363,7 @@ fn open_window(app: &tauri::AppHandle, original: bool) -> DesktopResult<()> {
     } else {
         (
             "controls",
-            language.text("Araneae · Control Panel", "Araneae · 控制面板"),
+            language.text("Comites · Control Panel", "Comites · 控制面板"),
             "controls.html",
             424.0,
             810.0,
@@ -511,7 +511,7 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             &PredefinedMenuItem::separator(app)?,
             &item("visibility", language.text("Hide / Show", "隐藏 / 显示"))?,
             &PredefinedMenuItem::separator(app)?,
-            &item("quit", language.text("Quit Araneae", "退出 Araneae"))?,
+            &item("quit", language.text("Quit Comites", "退出 Comites"))?,
         ],
     )?;
     #[cfg(target_os = "windows")]
@@ -519,13 +519,11 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     #[cfg(not(target_os = "windows"))]
     let tray_bytes: &[u8] = include_bytes!("../icons/tray.rgba");
 
+    // Keep full color on both Windows and macOS so the pink cat paw tray icon stays pink.
     let builder =
-        TrayIconBuilder::with_id("spider").icon(tauri::image::Image::new(tray_bytes, 44, 44));
-    // macOS recolors the template image to match the menu bar appearance.
-    #[cfg(target_os = "macos")]
-    let builder = builder.icon_as_template(true);
+        TrayIconBuilder::with_id("comites").icon(tauri::image::Image::new(tray_bytes, 44, 44));
     builder
-        .tooltip(language.text("Araneae · Control Panel", "Araneae · 控制面板"))
+        .tooltip(language.text("Comites · Control Panel", "Comites · 控制面板"))
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| {
@@ -770,7 +768,7 @@ fn main() {
             window.set_title(
                 settings(app.handle())?
                     .language
-                    .text("Araneae Desktop Companion", "Araneae 桌宠"),
+                    .text("Comites Desktop Companion", "Comites 桌宠"),
             )?;
             window.set_ignore_cursor_events(true)?;
             #[cfg(target_os = "macos")]
@@ -806,7 +804,7 @@ fn main() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("Failed to initialize Araneae desktop")
+        .expect("Failed to initialize Comites desktop")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 if let Err(error) = power::stop() {

@@ -1,11 +1,11 @@
-# Araneae
+# Comites
 
 English | [简体中文](README.zh-CN.md)
 
-> **Upstream Source**: Forked from [jaaasonho/Araneae](https://github.com/jaaasonho/Araneae) (MIT License).
-> This repository ([Renven/Araneae](https://github.com/Renven/Araneae)) builds on the upstream project with full **Windows 10/11 desktop companion support**, **automatic zero-power suspension on display-off / lock / Modern Standby**, **pointer avoidance**, **launch-at-startup**, **spider color presets**, and **Windows rendering optimizations**.
+> **Upstream Source**: Evolved from [jaaasonho/Araneae](https://github.com/jaaasonho/Araneae) (MIT License).
+> **Comites** (Latin for *"Companions"*) expands the original spider companion with a procedural 3D long-haired tabby & white cat **「十三幺」** (switchable between **Realistic** and **Cute** styles), a **pink cat paw** tray/app icon, full **Windows 10/11 desktop support**, **automatic zero-power suspension on display-off / lock / Modern Standby**, **pointer avoidance**, **launch-at-startup**, **spider color presets**, and **Windows rendering optimizations**.
 
-A procedural 3D spider desktop companion that walks, observes, dodges, and dashes across your screen. Built with **Tauri 2 + Three.js**, its body, eight legs, eyes, and fine hairs are generated purely in code—no external 3D models or runtime network access required.
+A procedural 3D desktop companion that walks, observes, sits, dodges, and dashes across your screen—switchable between the fluffy cat **「十三幺」** and the articulated **spider**. Built with **Tauri 2 + Three.js**, every model, coat texture, fur wisp, and gait is generated purely in code with zero external 3D models or runtime network access.
 
 **[Try the upstream browser demo](https://jaaasonho.github.io/Araneae/)** — runs directly in your browser tab without installation.
 
@@ -43,10 +43,11 @@ This repository preserves compatibility with the upstream macOS app and standalo
 
 ## Using the Desktop Companion
 
-On launch, the spider appears on your desktop with a small eyes icon in the **system tray (Windows)** or **menu bar (macOS)**. The control panel stays closed until opened from the tray/menu bar.
+On launch, the companion appears on your desktop with a pink cat paw icon in the **system tray (Windows)** or **menu bar (macOS)**. Click it to switch companions (**Spider**, **十三幺 · Realistic**, **十三幺 · Cute**), change modes, or open the Control Panel.
 
 | Action | Effect |
 | --- | --- |
+| Tray / menu bar or Control Panel → Character | Switch between Spider, 十三幺 · Realistic, and 十三幺 · Cute |
 | Tray / menu bar or Control Panel → Mode | Switch between Patrol, Follow Pointer, and Observe |
 | Windows `Ctrl + click` / macOS `⌘ Command + click` | Dash to the clicked point at up to `3×` speed; click again to redirect |
 | Toggle **Avoid Pointer** *(Windows)* | Make the spider dodge when your cursor approaches (outside Follow mode) |
@@ -86,7 +87,7 @@ npm run desktop:dev
 Build the Release executable or NSIS installer:
 
 ```powershell
-# Standalone Release executable -> src-tauri/target/release/shadow-spider-desktop.exe
+# Standalone Release executable -> src-tauri/target/release/comites-desktop.exe
 cargo build --release --manifest-path src-tauri/Cargo.toml --locked
 
 # NSIS Installer -> src-tauri/target/release/bundle/nsis/
@@ -104,7 +105,7 @@ npm run desktop:dev
 npm run desktop:build
 ```
 
-App bundle output: `src-tauri/target/release/bundle/macos/Araneae.app`.
+App bundle output: `src-tauri/target/release/bundle/macos/Comites.app`.
 
 ### Standalone Browser Version
 

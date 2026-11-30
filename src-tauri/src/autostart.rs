@@ -32,7 +32,7 @@ mod platform {
     };
 
     const RUN_SUBKEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-    const VALUE_NAME: &str = "Araneae";
+    const VALUE_NAME: &str = "Comites";
 
     fn to_wide(text: &str) -> Vec<u16> {
         OsStr::new(text)
@@ -175,26 +175,26 @@ mod tests {
     #[test]
     fn quotes_executable_path_for_registry_run_value() {
         assert_eq!(
-            format_run_command(r"C:\Program Files\Araneae\Araneae.exe"),
-            "\"C:\\Program Files\\Araneae\\Araneae.exe\""
+            format_run_command(r"C:\Program Files\Comites\Comites.exe"),
+            "\"C:\\Program Files\\Comites\\Comites.exe\""
         );
         assert_eq!(
-            format_run_command("\"C:\\code\\Araneae\\app.exe\""),
-            "\"C:\\code\\Araneae\\app.exe\""
+            format_run_command("\"C:\\code\\Comites\\app.exe\""),
+            "\"C:\\code\\Comites\\app.exe\""
         );
     }
 
     #[test]
     fn run_command_match_verifies_current_executable_path() {
-        let current = r"C:\Program Files\Araneae\Araneae.exe";
+        let current = r"C:\Program Files\Comites\Comites.exe";
         assert!(matches_run_command(&format_run_command(current), current));
         assert!(matches_run_command(
-            r"c:\program files\araneae\araneae.exe",
-            r"\\?\C:\Program Files\Araneae\Araneae.exe"
+            r"c:\program files\comites\comites.exe",
+            r"\\?\C:\Program Files\Comites\Comites.exe"
         ));
         // Moved or replaced executable path must report disabled.
         assert!(!matches_run_command(
-            "\"D:\\Portable\\Araneae\\Araneae.exe\"",
+            "\"D:\\Portable\\Comites\\Comites.exe\"",
             current
         ));
         assert!(!matches_run_command("", current));

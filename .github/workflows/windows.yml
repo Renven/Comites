@@ -38,8 +38,8 @@ jobs:
         run: npm run check
       - name: Check formatting
         run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-      - name: Test desktop coordinates, clock, power suspend, cropping, i18n and colors
-        run: node --test scripts/check-desktop-routing.mjs scripts/check-desktop-clock.mjs scripts/check-desktop-suspend.mjs scripts/check-desktop-viewport.mjs scripts/check-desktop-i18n.mjs scripts/check-desktop-color.mjs
+      - name: Test desktop coordinates, clock, power suspend, cropping, i18n, colors and cat
+        run: node --test scripts/check-cat.mjs scripts/check-desktop-routing.mjs scripts/check-desktop-clock.mjs scripts/check-desktop-suspend.mjs scripts/check-desktop-viewport.mjs scripts/check-desktop-i18n.mjs scripts/check-desktop-color.mjs
       - name: Check native compilation
         run: cargo check --manifest-path src-tauri/Cargo.toml --locked
       - name: Test native geometry and settings

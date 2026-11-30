@@ -64,7 +64,7 @@ function sphereDirFromUV(u, v) {
   };
 }
 
-// Deep, velvety dark brown-black tabby coat (calibrated for Araneae's bright studio lighting!).
+// Deep, velvety dark brown-black tabby coat (calibrated for Comites's bright studio lighting!).
 // Matches the rich charcoal-black dorsal saddle & warm dark-umber flank tabby in photos 160533 & 160438.
 function sampleTabbyColor(nx, ny, nz, fineStrand, warmBoost = 0) {
   const warp = fbm2(nx * 4.2 + 3.2, nz * 4.2 - 2.1) * 0.85;

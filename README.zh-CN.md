@@ -1,11 +1,11 @@
-# Araneae
+# Comites
 
 [English](README.md) | 简体中文
 
-> **上游来源**：本项目 Fork 自 [jaaasonho/Araneae](https://github.com/jaaasonho/Araneae)（MIT 许可证）。
-> 本仓库（[Renven/Araneae](https://github.com/Renven/Araneae)）在上游源码基础上重点完善了 **Windows 10/11 桌面端支持**、**息屏 / 锁屏 / 休眠自动零功耗挂起**、**零轮询鼠标避让**、**Windows 开机自启动**、**自定义配色与 10 款蜘蛛预设** 以及 **Windows 渲染性能优化**。
+> **上游来源**：本项目基于 [jaaasonho/Araneae](https://github.com/jaaasonho/Araneae)（MIT 许可证）演化而来。
+> **Comites**（拉丁语意为「同伴们」）在原项目的基础上新增了 **程序化 3D 长毛狸花加白猫「十三幺」（写实 / 治愈双风格可切换）**、**粉色猫爪托盘/应用图标**，以及完整的 **Windows 10/11 桌面端支持**、**息屏 / 锁屏 / 休眠自动零功耗挂起**、**零轮询鼠标避让**、**Windows 开机自启动**、**自定义配色与 10 款蜘蛛预设** 与 **Windows 渲染性能优化**。
 
-一个在屏幕上散步、观察、躲避和冲刺的程序化 3D 蜘蛛桌宠。基于 **Tauri 2 + Three.js** 构建，身体、八条腿、眼睛和细毛全部由代码实时生成，无需外部 3D 模型，运行全程无需联网。
+一个在屏幕上散步、观察、躲避和冲刺的程序化 3D 桌面陪伴伙伴（支持在猫咪 **「十三幺」** 与 **仿真蜘蛛** 之间一键切换）。基于 **Tauri 2 + Three.js** 构建，所有模型、花纹、毛发与步态全部由代码实时生成，无需外部 3D 模型，运行全程无需联网。
 
 **[在线体验上游网页版演示](https://jaaasonho.github.io/Araneae/)** — 无需安装，直接在浏览器标签页体验。
 
@@ -43,10 +43,11 @@
 
 ## 使用指南
 
-启动后桌宠直接显示在屏幕上，同时在 **Windows 系统托盘** / **macOS 菜单栏**出现小眼睛图标，点击即可切换模式或打开「控制面板」。
+启动后桌宠直接显示在屏幕上，同时在 **Windows 系统托盘** / **macOS 菜单栏**出现粉色猫爪图标，点击即可切换角色（蜘蛛 / 十三幺 · 写实 / 十三幺 · 治愈）、切换模式或打开「控制面板」。
 
 | 操作 | 效果 |
 | --- | --- |
+| 托盘 / 菜单栏或控制面板选择角色 | 在「蜘蛛」「十三幺 · 写实」「十三幺 · 治愈」之间一键切换 |
 | 托盘 / 菜单栏或控制面板选择模式 | 切换「自主巡逻」「跟随鼠标」「原地观察」 |
 | Windows `Ctrl + 单击` / macOS `⌘ Command + 单击` | 以最高 `3×` 速度冲刺前往目标点；再次点击可改换目的地 |
 | 开关「躲避鼠标」*（Windows）* | 非跟随模式下，光标靠近蜘蛛时自动避让 |
@@ -86,7 +87,7 @@ npm run desktop:dev
 构建 Release 可执行文件或 NSIS 安装包：
 
 ```powershell
-# 独立 Release 可执行文件 -> src-tauri/target/release/shadow-spider-desktop.exe
+# 独立 Release 可执行文件 -> src-tauri/target/release/comites-desktop.exe
 cargo build --release --manifest-path src-tauri/Cargo.toml --locked
 
 # NSIS 安装包 -> src-tauri/target/release/bundle/nsis/
@@ -104,7 +105,7 @@ npm run desktop:dev
 npm run desktop:build
 ```
 
-产物路径：`src-tauri/target/release/bundle/macos/Araneae.app`。
+产物路径：`src-tauri/target/release/bundle/macos/Comites.app`。
 
 ### 独立网页版
 

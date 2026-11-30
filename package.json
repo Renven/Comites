@@ -1,10 +1,10 @@
 {
-  "name": "shadow-spider",
+  "name": "comites",
   "version": "12.0.0",
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "Araneae：程序化建模、抓地步态与快速转向的桌面浏览器蜘蛛",
+  "description": "Comites：程序化 3D 桌面陪伴伙伴（十三幺与蜘蛛）",
   "engines": { "node": ">=18" },
   "scripts": {
     "dev": "node server.mjs",
