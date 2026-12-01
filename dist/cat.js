@@ -330,6 +330,7 @@ function addSilkyFurWisps(parent, specs, seed, opacity = 0.52) {
     opacity,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = false;
@@ -403,7 +404,10 @@ function makeCapsuleLimbGeometry(rTop, rBot, length) {
 const coatDiffuse = THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
   'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );',
   `float facing = dot(geometryNormal, directLight.direction);
-   float dotNL = mix(saturate(facing), saturate(facing * 0.5 + 0.5), catFurLight.y);`,
+   float dotNL = saturate(facing);
+   if (catFurLight.y > 0.0) {
+     dotNL = mix(dotNL, saturate(facing * 0.5 + 0.5), catFurLight.y);
+   }`,
 );
 
 function makeMatteCoat(options, rimStrength = 0, wrapStrength = 0) {
@@ -429,26 +433,32 @@ function makeTailGeometry(radii, length) {
   const rings = radii.length * 4 + 5;
   const positions = [], colors = [], joints = [], weights = [], indices = [];
   const dark = new THREE.Color('#201b17'), tabby = new THREE.Color('#514236');
-  const pale = new THREE.Color('#c9c0b4'), color = new THREE.Color();
+  const pale = new THREE.Color('#ded5c9'), color = new THREE.Color();
+  const tipEnd = radii.length + 0.79;
+  const tipStart = radii.length - 0.34;
   for (let ring = 0; ring < rings; ring++) {
     const along = ring / (rings - 1);
-    const distance = lerp(-0.46, radii.length + 0.79, along);
+    const distance = lerp(-0.46, tipEnd, along);
     const root = clamp(Math.floor(distance), 0, radii.length - 1);
     const next = Math.min(root + 1, radii.length - 1);
     const blend = root === next ? 0 : clamp(distance - root, 0, 1);
-    const cap = smoothstep(radii.length + 0.79, radii.length - 0.30, distance);
+    const capProgress = clamp((distance - tipStart) / (tipEnd - tipStart), 0, 1);
+    const cap = Math.sqrt(1 - capProgress * capProgress);
     const radius = lerp(radii[root], radii[next], blend) * cap * lerp(0.56, 1, smoothstep(-0.46, 0.6, distance));
+    const curl = length * 0.28 * smoothstep(tipStart, tipEnd, distance);
+    const fullness = Math.sin(Math.PI * along);
     for (let side = 0; side < sides; side++) {
       const angle = TAU * side / sides;
       const x = Math.cos(angle), y = Math.sin(angle);
       const grain = valueNoise2(x * 6 + y * 3, along * 39);
-      const plume = 1 + (grain - 0.5) * 0.065;
-      positions.push(x * radius * 0.84 * plume, y * radius * 0.86 * plume, length * distance);
+      const plume = 1 + (grain - 0.5) * 0.048 + Math.sin(angle * 3 + along * 11) * fullness * 0.052;
+      positions.push(x * radius * 0.875 * plume, y * radius * 0.885 * plume + curl, length * distance);
       joints.push(root, next, 0, 0);
       weights.push(1 - blend, blend, 0, 0);
-      const stripe = smoothstep(-0.40, 0.70, Math.sin(along * 76 + x * 1.6 + y * 0.6 + grain)) * 0.50;
-      const underside = smoothstep(0.59, 0.99, along) * smoothstep(-0.30, -0.87, y + (grain - 0.5) * 0.16);
-      color.copy(dark).lerp(tabby, stripe + grain * 0.16).lerp(pale, underside * 0.70);
+      const stripePhase = along * 76 + x * 1.6 + Math.sin(angle * 2 + along * 9) * 0.66 + grain;
+      const stripe = smoothstep(-0.52, 0.76, Math.sin(stripePhase)) * 0.43;
+      const underside = smoothstep(0.61, 0.97, along) * smoothstep(-0.25, -0.83, y + (grain - 0.5) * 0.15);
+      color.copy(dark).lerp(tabby, stripe + grain * 0.16).lerp(pale, underside * 0.80);
       colors.push(color.r, color.g, color.b);
       if (ring < rings - 1) {
         const a = ring * sides + side;
@@ -680,39 +690,15 @@ function createCatRig(styleName, shared) {
     const front = smoothstep(0.48, -0.58, z);
     const lower = smoothstep(0.35, -0.82, y);
     const center = smoothstep(0.86, 0.14, Math.abs(x));
-    const ridges = Math.cos(Math.atan2(x, -z) * 11 + y * 1.3) * front * lower;
-    return [x * (1 + front * 0.10), y * (1 + front * lower * (0.24 + center * 0.24) + ridges * 0.07),
-      z * (1 + ridges * 0.07)];
+    const drape = front * lower;
+    const angle = Math.atan2(x, -z);
+    const ridges = drape * (Math.cos(angle * 8 + y * 2.1) * 0.7 + Math.cos(angle * 3 - y * 1.8) * 0.3);
+    return [x * (1 + front * 0.10 + drape * 0.06), y * (1 + drape * (0.25 + center * 0.24) + ridges * 0.10),
+      z * (1 + ridges * 0.085)];
   });
   const chestCore = addMesh(maneGroup, chestGeometry, chestMat);
   chestCore.position.set(0, cfg.isCute ? -2.5 : -1.5, cfg.isCute ? -22 : -30);
   chestCore.scale.set(cfg.isCute ? 24 : 20, cfg.isCute ? 20 : 18.5, 17);
-
-  // Start each style at its original back and flank wisp seed after the removed chest wisps.
-  addSilkyFurWisps(bodyPivot, [
-    {
-      count: 260,
-      center: [0, 2, 4],
-      radii: [cfg.torsoScale[0] * 0.96, cfg.torsoScale[1] * 0.94, cfg.torsoScale[2] * 0.92],
-      flow: [0, -0.18, 0.92],
-      lengthRange: [4.5, 9.5],
-      width: 1.35,
-      colorA: '#221c16',
-      colorB: '#524231',
-      maskFn: (ux, uy, uz) => uy > -0.05 && uz > -0.55,
-    },
-    {
-      count: 160,
-      center: [0, -6, 6],
-      radii: [cfg.torsoScale[0] * 0.98, cfg.torsoScale[1] * 0.78, cfg.torsoScale[2] * 0.85],
-      flow: [0, -0.45, 0.78],
-      lengthRange: [5.0, 10.0],
-      width: 1.45,
-      colorA: '#f7f5f0',
-      colorB: '#e6e0d6',
-      maskFn: (ux, uy) => uy < 0.05 && Math.abs(ux) > 0.35,
-    },
-  ], cfg.isCute ? 2303398054 : 984470520, 0.56);
 
   // Soft white neck fluff connecting torso and head
   const neckBridge = addMesh(bodyPivot, shared.sphereGeo, whiteFurMat);
@@ -743,20 +729,6 @@ function createCatRig(styleName, shared) {
   });
   const headMesh = addMesh(headPivot, headGeo, headMat);
   headMesh.scale.set(...cfg.headScale);
-
-  addSilkyFurWisps(headPivot, [
-    {
-      count: 110,
-      center: [0, -2, 0],
-      radii: [cfg.headScale[0] * 0.96, cfg.headScale[1] * 0.88, cfg.headScale[2] * 0.88],
-      flow: [0, -0.35, 0.72],
-      lengthRange: [3.8, 7.5],
-      width: 1.15,
-      colorA: '#f6f4ef',
-      colorB: '#e3ddd2',
-      maskFn: (ux, uy, uz) => Math.abs(ux) > 0.58 && uy < 0.12 && uz < 0.35,
-    },
-  ], 44819, 0.54);
 
   // ── Muzzle, Plump Whisker Pads, Cute Pink Nose & Whiskers ──
   const muzzleGroup = new THREE.Group();
@@ -883,6 +855,10 @@ function createCatRig(styleName, shared) {
     .makeScale(cfg.pawScale[0] * 0.35, cfg.pawScale[1] * 0.56, cfg.pawScale[2] * 0.38)
     .setPosition(tx * cfg.pawScale[0] * 0.82, cfg.pawScale[1] * 0.26, -cfg.pawScale[2] * 0.82));
   const toesGeometry = mergeGeometryCopies(shared.lowSphereGeo, toeTransforms, true);
+  const rearFurGeometry = makeDeformedSphere(24, 18, (x, y, z) => {
+    const drape = smoothstep(0.22, -0.90, y);
+    return [x * (1 + drape * 0.08), y * (1 + drape * 0.86), z * (1 + drape * 0.08) + drape * 0.42];
+  });
   const legDefs = [
     {name: 'FL', side: -1, front: true, hip: cfg.frontHip},
     {name: 'FR', side: 1, front: true, hip: cfg.frontHip},
@@ -894,33 +870,13 @@ function createCatRig(styleName, shared) {
     hipPivot.position.set(def.side * def.hip[0], def.hip[1], def.hip[2]);
     bodyPivot.add(hipPivot);
 
-    const shoulder = addMesh(hipPivot, shared.sphereGeo, whiteFurMat);
+    const shoulder = addMesh(hipPivot, def.front ? shared.sphereGeo : rearFurGeometry, whiteFurMat);
     const thighScale = def.front ? 1.04 : 1.32;
     shoulder.scale.set(
       cfg.legRadiusTop * thighScale,
       cfg.legRadiusTop * (def.front ? 1.18 : 1.42),
       cfg.legRadiusTop * (def.front ? 1.16 : 1.56),
     );
-
-    // Plush white hind-leg britches cushion (soft rounded pillow + silky wisps, photo 160438!)
-    if (!def.front) {
-      const britch = addMesh(hipPivot, shared.sphereGeo, whiteFurMat, false);
-      britch.position.set(def.side * 1.5, -8, 6.5);
-      britch.scale.set(cfg.legRadiusTop * 0.92, cfg.legUpperLen * 0.62, cfg.legRadiusTop * 1.15);
-      addSilkyFurWisps(hipPivot, [
-        {
-          count: 38,
-          center: [def.side * 1.5, -8, 6.5],
-          radii: [cfg.legRadiusTop * 0.85, cfg.legUpperLen * 0.55, cfg.legRadiusTop * 0.95],
-          flow: [def.side * 0.2, -0.52, 0.82],
-          lengthRange: [4.5, 9.0],
-          width: 1.25,
-          colorA: '#faf8f4',
-          colorB: '#eae4db',
-          maskFn: (ux, uy, uz) => uz > 0.1,
-        },
-      ], 7810 + def.side * 33, 0.58);
-    }
 
     const upperGeo = makeCapsuleLimbGeometry(
       cfg.legRadiusTop * (def.front ? 0.96 : 1.08),
