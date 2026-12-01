@@ -148,9 +148,10 @@ test('the ruff has one opaque shadow-casting surface', () => {
 test('cheek and flank fur are integrated into the head and torso surfaces', () => {
   const cat = createBothRigs();
   for (const {headPivot, bodyPivot, maneGroup} of Object.values(cat.rigs)) {
-    const chestMaterial = maneGroup.children[0].material;
-    assert.equal(headPivot.children.filter(mesh => mesh.material === chestMaterial).length, 0);
-    assert.equal(bodyPivot.children.filter(mesh => mesh.material === chestMaterial).length, 1);
+    const white = maneGroup.children[0].material.color;
+    const usesWhiteFur = mesh => mesh.material?.map?.image.width === 1 && mesh.material.color.equals(white);
+    assert.equal(headPivot.children.filter(usesWhiteFur).length, 0);
+    assert.equal(bodyPivot.children.filter(usesWhiteFur).length, 1);
     for (const pivot of [headPivot, bodyPivot]) {
       const mappedMeshes = pivot.children.filter(mesh => mesh.material?.map?.image.width > 1);
       assert.equal(mappedMeshes.length, 1);

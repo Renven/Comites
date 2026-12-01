@@ -400,6 +400,30 @@ function makeCapsuleLimbGeometry(rTop, rBot, length) {
   return geo;
 }
 
+const coatDiffuse = THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
+  'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );',
+  `float facing = dot(geometryNormal, directLight.direction);
+   float dotNL = mix(saturate(facing), saturate(facing * 0.5 + 0.5), catFurLight.y);`,
+);
+
+function makeMatteCoat(options, rimStrength = 0, wrapStrength = 0) {
+  const material = new THREE.MeshLambertMaterial(options);
+  // Uniforms keep matte details, chest and tail on their shared program variants.
+  const furLight = {value: new THREE.Vector2(rimStrength, wrapStrength)};
+  material.onBeforeCompile = shader => {
+    shader.uniforms.catFurLight = furLight;
+    shader.fragmentShader = `uniform vec2 catFurLight;\n${shader.fragmentShader}`
+      .replace('#include <lights_lambert_pars_fragment>', coatDiffuse)
+      .replace('#include <opaque_fragment>', `
+        if (catFurLight.x > 0.0) {
+          float rim = 1.0 - saturate(dot(normal, geometryViewDir));
+          outgoingLight += diffuseColor.rgb * vec3(0.90, 0.94, 1.0) * (catFurLight.x * rim * rim);
+        }
+        #include <opaque_fragment>`);
+  };
+  return material;
+}
+
 function makeTailGeometry(radii, length) {
   const sides = 14;
   const rings = radii.length * 4 + 5;
@@ -576,10 +600,11 @@ function createCatRig(styleName, shared) {
   };
 
   // A white texel lets solid fur share the painted coat's Lambert program.
-  const matteColor = color => new THREE.MeshLambertMaterial({map: shared.solidFurMap, color});
-  const headMat = new THREE.MeshLambertMaterial({map: makeHeadAlbedoTexture(cfg.isCute)});
-  const torsoMat = new THREE.MeshLambertMaterial({map: shared.torsoMap});
+  const matteColor = color => makeMatteCoat({map: shared.solidFurMap, color});
+  const headMat = makeMatteCoat({map: makeHeadAlbedoTexture(cfg.isCute)});
+  const torsoMat = makeMatteCoat({map: shared.torsoMap});
   const whiteFurMat = matteColor('#f5f3ee');
+  const chestMat = makeMatteCoat({map: shared.solidFurMap, color: '#f5f3ee'}, 0.18, 0.13);
   const darkTabbyMat = matteColor('#1b1612');
   const warmTabbyMat = matteColor('#3e3124');
   const earInnerMat = matteColor('#b89484');
@@ -659,7 +684,7 @@ function createCatRig(styleName, shared) {
     return [x * (1 + front * 0.10), y * (1 + front * lower * (0.24 + center * 0.24) + ridges * 0.07),
       z * (1 + ridges * 0.07)];
   });
-  const chestCore = addMesh(maneGroup, chestGeometry, whiteFurMat);
+  const chestCore = addMesh(maneGroup, chestGeometry, chestMat);
   chestCore.position.set(0, cfg.isCute ? -2.5 : -1.5, cfg.isCute ? -22 : -30);
   chestCore.scale.set(cfg.isCute ? 24 : 20, cfg.isCute ? 20 : 18.5, 17);
 
@@ -953,7 +978,7 @@ function createCatRig(styleName, shared) {
     tailParent = seg;
   }
   const tailMesh = new THREE.SkinnedMesh(makeTailGeometry(cfg.tailPlumeRadius, cfg.tailSegLen),
-    new THREE.MeshLambertMaterial({vertexColors: true}));
+    makeMatteCoat({vertexColors: true}, 0.24, 0.10));
   tailMesh.position.set(...cfg.tailBase);
   tailMesh.castShadow = true;
   tailMesh.receiveShadow = true;
