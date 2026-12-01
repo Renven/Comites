@@ -11,6 +11,8 @@ const TAU = Math.PI * 2;
 const UP = V(0, 1, 0);
 const DOWN = V(0, -1, 0);
 const RIGHT = V(1, 0, 0);
+const MOUTH_CONTACT = V(0, -3.5, -3.55);
+const LICK_PAW_PITCH = 0.63;
 const OPEN_LID_ANGLE = 1.68;
 const ACTION_TIMING = {
   stretch: [0.85, 0.9, 0.85],
@@ -990,6 +992,7 @@ function createCatRig(styleName, shared) {
     pelvisPivot,
     torsoMesh,
     headPivot,
+    muzzleGroup,
     maneGroup,
     chestCore,
     legs,
@@ -1064,6 +1067,7 @@ export class CatAppearance {
   startAction(name) {
     if (!this.active || this.action || !Object.hasOwn(ACTION_TIMING, name)) return false;
     this.action = {name, elapsed: 0, phase: 'enter', progress: 0};
+    if (name === 'lick') this.action.side = Math.sin(this.heading) > 0 ? -1 : 1;
     return true;
   }
 
@@ -1095,7 +1099,7 @@ export class CatAppearance {
     }
   }
 
-  poseLeg(leg, rootTarget, blend, pawPitch = 0) {
+  poseLeg(leg, rootTarget, blend, pawPitch = 0, elbowOut = 0) {
     const {hipPivot, kneePivot, pawPivot} = leg;
     const {target, knee, end, axis, pole, ankle, parent} = this.ik;
     const {root, cfg: {legUpperLen, legLowerLen}} = this.rigs[this.style];
@@ -1105,7 +1109,7 @@ export class CatAppearance {
     target.copy(pawPivot.position).applyQuaternion(kneePivot.quaternion).add(kneePivot.position)
       .applyQuaternion(hipPivot.quaternion).add(hipPivot.position).lerp(rootTarget, blend);
     // Front elbows fold back, rear knees fold forward.
-    pole.z = leg.front ? 1 : -1;
+    pole.set(leg.side * elbowOut, 0, leg.front ? 1 : -1);
     solveTwoBoneIK(hipPivot.position, target, pole, legUpperLen, legLowerLen, knee, end);
     const jointBlend = smoothstep(0, 0.24, blend);
     axis.subVectors(knee, hipPivot.position).normalize();
@@ -1168,6 +1172,8 @@ export class CatAppearance {
     const wantsSit = !moving && (idle || this.idleSeconds > 1.65);
     this.sitBlend = lerp(this.sitBlend, wantsSit ? 1 : 0, 1 - Math.exp(-stepDt * (wantsSit ? 2.4 : 9.0)));
     const stretch = this.action?.name === 'stretch' ? this.actionBlend : 0;
+    const lick = this.action?.name === 'lick' ? this.actionBlend : 0;
+    const lickSide = this.action?.side ?? 0;
     const phase = this.action?.phase;
     const progress = this.action?.progress ?? 0;
     let loaf = 0;
@@ -1187,7 +1193,7 @@ export class CatAppearance {
     rig.pelvisPivot.rotation.x = 0.13 * stretch - 0.10 * arch - 0.08 * loaf;
     rig.torsoMesh.morphTargetInfluences[0] = stretch;
     rig.torsoMesh.morphTargetInfluences[1] = arch + 0.70 * loaf;
-    rig.chestCore.scale.y = (cfg.isCute ? 20 : 18.5) * (1 - (cfg.isCute ? 0.23 : 0.04) * stretch - 0.28 * loaf);
+    rig.chestCore.scale.y = (cfg.isCute ? 20 : 18.5) * (1 - (cfg.isCute ? 0.23 : 0.04) * stretch - 0.28 * loaf - 0.18 * lick);
 
     // ── Body Bounce, Lean, Spine Flex & Breathing ──
     const breath = Math.sin(this.clock * 2.3) * 0.85;
@@ -1217,7 +1223,7 @@ export class CatAppearance {
     );
 
     // ── Expressive Head Stabilization, Curiosity Looks & Turn Lead ──
-    const targetHeadYaw = clamp((gesture.headYaw || 0) * 1.35 * patrolWeight + this.turnSmooth * 0.12, -0.78, 0.78);
+    const targetHeadYaw = clamp((gesture.headYaw || 0) * 1.35 * patrolWeight + this.turnSmooth * 0.12 - lickSide * lick * 0.27, -0.78, 0.78);
     this.headYaw = lerp(this.headYaw, targetHeadYaw, 1 - Math.exp(-stepDt * 11));
     this.gazeYaw = lerp(this.gazeYaw, targetHeadYaw, 1 - Math.exp(-stepDt * 28));
     const headYaw = this.headYaw;
@@ -1231,11 +1237,12 @@ export class CatAppearance {
     const headRoll = clamp((gesture.headYaw || 0) * 0.28 * patrolWeight + Math.sin(this.clock * 0.9) * 0.03 * this.sitBlend, -0.22, 0.22);
     rig.headPivot.position.set(
       cfg.headOrigin[0],
-      cfg.headOrigin[1] + (gesture.headLift || 0) * 0.9 * patrolWeight + sitBlend * 4.5 - 5 * stretch - 3.6 * loaf,
-      cfg.headOrigin[2] - cfg.frontHip[2] + sitBlend * 5.0,
+      cfg.headOrigin[1] + (gesture.headLift || 0) * 0.9 * patrolWeight + sitBlend * 4.5 - 5 * stretch - 3.6 * loaf - 5 * lick,
+      cfg.headOrigin[2] - cfg.frontHip[2] + sitBlend * 5.0 - 4.5 * lick,
     );
     rig.headPivot.rotation.set(headPitch, headYaw, headRoll, 'YXZ');
-    rig.headPivot.rotation.x += 0.06 * stretch + 0.32 * loaf;
+    rig.headPivot.rotation.x += 0.06 * stretch + 0.32 * loaf - 0.34 * lick;
+    rig.headPivot.rotation.z += lickSide * lick * 0.07;
 
     // ── Natural Blinking & Slow Cat-Blink ──
     this.blinkTimer -= stepDt;
@@ -1342,6 +1349,23 @@ export class CatAppearance {
         const x = leg.side * hip[0] * (loafPaws > 0 && leg.front ? 0.67 : 1);
         const reach = !leg.front ? 3 : loafPaws > 0 ? -5 : -cfg.legUpperLen * 1.27;
         this.poseLeg(leg, this.ik.axis.set(x, cfg.pawScale[1] * 0.65, hip[2] + reach), stretch + loafPaws);
+      }
+    }
+    if (lick > 0) {
+      const {axis, target} = this.ik;
+      const [pawWidth, pawHeight, pawLength] = cfg.pawScale;
+      for (const leg of rig.legs) {
+        if (!leg.front) continue;
+        if (leg.side === lickSide) {
+          rig.root.worldToLocal(rig.muzzleGroup.localToWorld(axis.copy(MOUTH_CONTACT).setX(2.1 * lickSide)));
+          target.set(0, pawHeight * 0.82, -pawLength * 0.82).applyAxisAngle(RIGHT, LICK_PAW_PITCH);
+          axis.sub(target);
+          axis.y -= pawWidth * 0.03;
+          this.poseLeg(leg, axis, lick, LICK_PAW_PITCH, 0.85);
+        } else {
+          axis.set(leg.side * cfg.frontHip[0] * 0.88, pawHeight * 0.65, cfg.frontHip[2] + 3);
+          this.poseLeg(leg, axis, lick);
+        }
       }
     }
 

@@ -394,6 +394,38 @@ test('the loaf settles and rises continuously, returning both front paws to the 
   }
 });
 
+test('licking selects the camera-side paw and holds its dorsal surface just below the mouth', () => {
+  const cat = createBothRigs();
+  const still = new THREE.Vector3();
+  for (const style of ['realistic', 'cute']) {
+    cat.setStyle(style);
+    const {root, legs, cfg, muzzleGroup} = cat.rigs[style];
+    for (const heading of [Math.PI * 0.75, -Math.PI * 0.75]) {
+      cat.sitBlend = 1;
+      const pose = {position: still, velocity: still, size: 0.5, heading, idle: true};
+      cat.update(0, pose);
+      assert.equal(cat.startAction('lick'), true);
+      const [left, right] = legs;
+      const cameraSide = left.hipPivot.getWorldPosition(new THREE.Vector3()).z > right.hipPivot.getWorldPosition(new THREE.Vector3()).z ? left : right;
+      assert.equal(cat.action.side, cameraSide.side);
+      const support = cameraSide === left ? right : left;
+      const [pawWidth, pawHeight, pawLength] = cfg.pawScale;
+      const scale = 0.5 * cfg.scaleBoost;
+      for (let frame = 0; frame < 48; frame++) {
+        cat.update(1 / 24, pose);
+        if (cat.action?.phase !== 'hold') continue;
+        const lip = muzzleGroup.localToWorld(new THREE.Vector3(2.1 * cameraSide.side, -3.5, -3.55));
+        const back = cameraSide.pawPivot.localToWorld(new THREE.Vector3(0, pawHeight * 0.82, -pawLength * 0.82));
+        const sole = support.pawPivot.localToWorld(new THREE.Vector3(0, -pawHeight * 0.65, 0));
+        assert.ok(Math.abs(sole.y) < 1e-7);
+        assert.ok(lip.distanceTo(back) <= pawWidth * 2 * scale * 0.10, `${style} mouth gap ${lip.distanceTo(back)}`);
+        assert.ok(root.worldToLocal(back).y < root.worldToLocal(lip).y);
+      }
+      cat.cancelAction();
+    }
+  }
+});
+
 test('both realistic and cute cat styles produce finite animated geometry and valid viewport bounds', () => {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-640, 640, 360, -360, 0.1, 4000);
