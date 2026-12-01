@@ -112,7 +112,11 @@ test('toe batches keep each paw joint, its fur attributes, and the original shad
   const cat = createBothRigs();
   for (const {legs} of Object.values(cat.rigs)) {
     const toeGeometries = new Set();
-    for (const {pawPivot} of legs) {
+    for (const {kneePivot, pawPivot} of legs) {
+      const shin = kneePivot.children.find(mesh => mesh.geometry?.type === 'CylinderGeometry');
+      assert.equal(shin.castShadow, true);
+      assert.equal(shin.receiveShadow, false);
+      assert.equal(shin.geometry.parameters.openEnded, true);
       const meshes = pawPivot.children;
       assert.equal(meshes.length, 3);
       const casters = meshes.filter(mesh => mesh.castShadow);
@@ -130,23 +134,14 @@ test('toe batches keep each paw joint, its fur attributes, and the original shad
   }
 });
 
-test('the chest ruff shares two material batches under the mane pivot', () => {
+test('the ruff has one opaque shadow-casting surface', () => {
   const cat = createBothRigs();
   for (const {maneGroup} of Object.values(cat.rigs)) {
-    const [chest, ...fur] = maneGroup.children;
-    const ruff = fur.filter(mesh => !mesh.material.vertexColors);
+    const [chest] = maneGroup.children;
+    assert.equal(maneGroup.children.length, 1);
     assert.equal(chest.castShadow, true);
-    assert.equal(ruff.length, 2);
-    assert.ok(ruff.every(mesh => !mesh.castShadow));
-    assert.notEqual(ruff[0].material, ruff[1].material);
-    assert.equal(ruff.reduce((total, mesh) => total + mesh.geometry.index.count, 0), 8 * cat.shared.puffGeo.index.count);
-    const [clumps] = fur.filter(mesh => mesh.material.vertexColors);
-    assert.equal(fur.length, 3);
-    assert.equal(clumps.material.transparent, false);
-    assert.equal(clumps.material.depthWrite, true);
-    assert.equal(clumps.castShadow, false);
-    assert.equal(clumps.receiveShadow, true);
-    assert.equal(clumps.geometry.index.count, 16 * 6 * 3);
+    assert.equal(chest.receiveShadow, true);
+    assert.equal(chest.material.transparent, false);
   }
 });
 

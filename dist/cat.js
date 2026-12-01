@@ -305,7 +305,7 @@ function makeCatEyeTexture(isCute) {
         cr = 15; cg = 13; cb = 12;
       }
 
-      const primary = 1 - smoothstep(0.55, 1, Math.hypot(x + 0.24, y - 0.21) / (isCute ? 0.15 : 0.105));
+      const primary = 1 - smoothstep(0.50, 1, Math.hypot(x + 0.24, y - 0.21) / (isCute ? 0.16 : 0.13));
       const secondary = 0.64 * (1 - smoothstep(0.40, 1, Math.hypot(x - 0.25, y + 0.23) / 0.055));
       const glint = Math.max(primary, secondary);
       const p = (iy * n + ix) * 4;
@@ -317,22 +317,6 @@ function makeCatEyeTexture(isCute) {
     }
   }
   return makeDataTexture(data, n, n, true);
-}
-
-// Soft rounded plush fur puff (smooth teardrop pillow — NEVER spiky!).
-function makePlushPuffGeometry() {
-  const geo = new THREE.SphereGeometry(1, 14, 10);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    // Gently taper toward +Y tip while staying softly rounded and cloud-like
-    const t = (y + 1) * 0.5; // 0..1
-    const taper = lerp(1.06, 0.58, Math.pow(t, 1.4));
-    pos.setXYZ(i, x * taper, y * 1.15, z * taper * 0.78);
-  }
-  pos.needsUpdate = true;
-  geo.computeVertexNormals();
-  return geo;
 }
 
 // Delicate soft translucent longhair wisps (same technique as organic.js setae, tuned for silky cat fur!).
@@ -447,7 +431,8 @@ function makeEyeBallGeometry() {
 }
 
 function makeCapsuleLimbGeometry(rTop, rBot, length) {
-  const geo = new THREE.CylinderGeometry(rTop, rBot, length, 16, 4);
+  // Overlap the neighboring joint so the end of the shin is hidden inside the paw.
+  const geo = new THREE.CylinderGeometry(rTop, rBot, length + rBot * 0.65, 12, 1, true);
   geo.translate(0, -length * 0.5, 0);
   return geo;
 }
@@ -556,54 +541,6 @@ function mergeGeometryCopies(geometry, transforms, keepSurface = false) {
     batch.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   }
   return batch;
-}
-
-function softenRuffNormals(geometry, chest) {
-  const {position, normal} = geometry.attributes;
-  const local = V(), envelope = V();
-  const {x, y, z} = chest.position;
-  const sx = chest.scale.x ** 2, sy = chest.scale.y ** 2, sz = chest.scale.z ** 2;
-  for (let i = 0; i < normal.count; i++) {
-    envelope.set((position.getX(i) - x) / sx, (position.getY(i) - y) / sy, (position.getZ(i) - z) / sz).normalize();
-    local.fromBufferAttribute(normal, i).lerp(envelope, 0.72).normalize();
-    normal.setXYZ(i, local.x, local.y, local.z);
-  }
-}
-
-function makeChestClumpGeometry(chest, lengthScale) {
-  const positions = [], normals = [], colors = [], indices = [];
-  const cream = new THREE.Color('#f5f3ee');
-  const rng = randomSource(91827);
-  const normal = V();
-  const shade = [0.86, 0.93, 0.96, 0.93, 1];
-  for (const drop of [0.43, 0.69]) {
-    for (let i = 0; i < 8; i++) {
-      const angle = lerp(-1.28, 1.28, (i + (drop < 0.5 ? 0 : 0.5)) / 7.5) + (rng() - 0.5) * 0.22;
-      const x = Math.sin(angle), z = -Math.cos(angle);
-      const envelope = V(x, -drop * 0.65, z).normalize();
-      const side = V(-z, 0, x);
-      const surface = Math.sqrt(1 - drop * drop) * 0.96;
-      const root = chest.position.clone().add(V(x * chest.scale.x * surface, -drop * chest.scale.y, z * chest.scale.z * surface));
-      const tip = root.clone().add(V(-x * 3.1 + (rng() - 0.5) * 2, -lerp(5, 11, rng()) * lengthScale, 1.8));
-      const mid = root.clone().lerp(tip, 0.37).addScaledVector(envelope, lerp(1.4, 2.3, rng()));
-      const width = lerp(1.3, 2.6, rng());
-      const points = [root, mid.clone().addScaledVector(side, -width), mid.clone().addScaledVector(envelope, width * 0.55),
-        mid.clone().addScaledVector(side, width), tip];
-      const offset = positions.length / 3;
-      for (const [j, point] of points.entries()) {
-        point.toArray(positions, positions.length);
-        normal.copy(point).sub(chest.position).divide(chest.scale).divide(chest.scale).normalize();
-        normal.addScaledVector(side, j === 1 ? -0.16 : j === 3 ? 0.16 : 0).normalize().toArray(normals, normals.length);
-        colors.push(cream.r * shade[j], cream.g * shade[j], cream.b * shade[j]);
-      }
-      for (const [a, b] of [[1, 2], [2, 3], [3, 1]]) indices.push(offset, offset + b, offset + a, offset + 4, offset + a, offset + b);
-    }
-  }
-  return new THREE.BufferGeometry()
-    .setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
-    .setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
-    .setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
-    .setIndex(indices);
 }
 
 function makeWhiskerGeometry(cylinder, whiskers) {
@@ -777,36 +714,18 @@ function createCatRig(styleName, shared) {
   const maneGroup = new THREE.Group();
   bodyPivot.add(maneGroup);
 
-  // Layered overlapping plush white chest pillows creating that iconic luxurious bib (photo 160503!)
-  const chestCore = addMesh(maneGroup, shared.sphereGeo, whiteFurMat);
+  // Broad bib with shallow continuous ridges that follow the hanging fur.
+  const chestGeometry = makeDeformedSphere(28, 22, (x, y, z) => {
+    const front = smoothstep(0.48, -0.58, z);
+    const lower = smoothstep(0.35, -0.82, y);
+    const center = smoothstep(0.86, 0.14, Math.abs(x));
+    const ridges = Math.cos(Math.atan2(x, -z) * 11 + y * 1.3) * front * lower;
+    return [x * (1 + front * 0.10), y * (1 + front * lower * (0.24 + center * 0.24) + ridges * 0.07),
+      z * (1 + ridges * 0.07)];
+  });
+  const chestCore = addMesh(maneGroup, chestGeometry, whiteFurMat);
   chestCore.position.set(0, cfg.isCute ? -2.5 : -1.5, cfg.isCute ? -22 : -30);
-  chestCore.scale.set(cfg.isCute ? 24 : 20, cfg.isCute ? 20 : 18.5, cfg.isCute ? 17 : 17);
-
-  // Soft billowing mane ruff scallops hugging the neck & cascading down the chest
-  const ruffPuffs = [
-    [0, -10, -cfg.torsoScale[2] * 0.82, 15.5, 13.5, 11.5],
-    [-11, -5, -cfg.torsoScale[2] * 0.72, 13.5, 13.0, 11.5],
-    [11, -5, -cfg.torsoScale[2] * 0.72, 13.5, 13.0, 11.5],
-    [-16, 1, -cfg.torsoScale[2] * 0.56, 11.5, 11.0, 10.5],
-    [16, 1, -cfg.torsoScale[2] * 0.56, 11.5, 11.0, 10.5],
-    [0, -15, -cfg.torsoScale[2] * 0.76, 12.5, 10.5, 9.5],
-    [-9, -13, -cfg.torsoScale[2] * 0.68, 10.5, 10.0, 9.0],
-    [9, -13, -cfg.torsoScale[2] * 0.68, 10.5, 10.0, 9.0],
-  ];
-  const whitePuffs = [], creamPuffs = [];
-  const puffScale = (cfg.isCute ? 1.12 : 1.0) * 0.82;
-  for (const [i, [px, py, pz, sx, sy, sz]] of ruffPuffs.entries()) {
-    const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI * 0.85, px * 0.03, -px * 0.02));
-    const batch = i % 3 === 0 ? creamPuffs : whitePuffs;
-    batch.push(new THREE.Matrix4().compose(V(px, py, pz), rotation, V(sx * puffScale, sy * puffScale, sz * puffScale)));
-  }
-  for (const [puffs, material] of [[creamPuffs, creamFurMat], [whitePuffs, whiteFurMat]]) {
-    const geometry = mergeGeometryCopies(shared.puffGeo, puffs, true);
-    softenRuffNormals(geometry, chestCore);
-    addMesh(maneGroup, geometry, material, false);
-  }
-  const chestClumpMat = new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.95, envMapIntensity: 0});
-  addMesh(maneGroup, makeChestClumpGeometry(chestCore, cfg.isCute ? 0.85 : 1), chestClumpMat, false);
+  chestCore.scale.set(cfg.isCute ? 24 : 20, cfg.isCute ? 20 : 18.5, 17);
 
   // Start each style at its original back and flank wisp seed after the removed chest wisps.
   addSilkyFurWisps(bodyPivot, [
@@ -1054,10 +973,12 @@ function createCatRig(styleName, shared) {
     hipPivot.add(kneePivot);
 
     const kneeBall = addMesh(kneePivot, shared.lowSphereGeo, whiteFurMat, false);
-    kneeBall.scale.setScalar(cfg.legRadiusMid * 0.98);
+    kneeBall.scale.setScalar(cfg.legRadiusMid * 0.91);
 
     const lowerGeo = makeCapsuleLimbGeometry(cfg.legRadiusMid * 0.96, cfg.legRadiusBot, cfg.legLowerLen);
-    addMesh(kneePivot, lowerGeo, whiteFurMat);
+    const shin = addMesh(kneePivot, lowerGeo, whiteFurMat);
+    // Avoid a hard self-shadow ring at the overlap of the shin and the paw.
+    shin.receiveShadow = false;
 
     const pawPivot = new THREE.Group();
     pawPivot.position.set(0, -cfg.legLowerLen, 0);
@@ -1066,8 +987,9 @@ function createCatRig(styleName, shared) {
     const pawMain = addMesh(pawPivot, shared.lowSphereGeo, whiteFurMat);
     pawMain.position.set(0, cfg.pawScale[1] * 0.35, -cfg.pawScale[2] * 0.28);
     pawMain.scale.set(...cfg.pawScale);
+    pawMain.receiveShadow = !def.front;
 
-    addMesh(pawPivot, toesGeometry, whiteFurMat, false);
+    addMesh(pawPivot, toesGeometry, whiteFurMat, false).receiveShadow = !def.front;
     const pad = addMesh(pawPivot, shared.lowSphereGeo, pawPadMat, false);
     pad.position.set(0, 0.1, -cfg.pawScale[2] * 0.22);
     pad.scale.set(cfg.pawScale[0] * 0.55, 0.8, cfg.pawScale[2] * 0.48);
@@ -1181,7 +1103,6 @@ export class CatAppearance {
       lowSphereGeo: new THREE.SphereGeometry(1, 14, 10),
       eyeSphereGeo: makeEyeBallGeometry(),
       cylGeo: new THREE.CylinderGeometry(1, 1, 1, 8),
-      puffGeo: makePlushPuffGeometry(),
       furDetail: makeFurDetailMaps(),
       torsoMap: makeTorsoAlbedoTexture(),
     };
