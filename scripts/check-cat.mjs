@@ -357,6 +357,43 @@ test('the loaf settles with both front paws tucked and keeps breathing and slow 
   }
 });
 
+test('the loaf settles and rises continuously, returning both front paws to the sitting pose at 24fps', () => {
+  const cat = createBothRigs();
+  const still = new THREE.Vector3();
+  const pose = {position: still, velocity: still, size: 0.5, heading: 2.3, idle: true};
+  for (const style of ['realistic', 'cute']) {
+    cat.setStyle(style);
+    cat.sitBlend = 1;
+    cat.clock = 0;
+    cat.update(0, pose);
+    const {legs, cfg, torsoMesh} = cat.rigs[style];
+    const paws = legs.filter(leg => leg.front).map(leg => leg.pawPivot);
+    const positions = () => paws.map(paw => paw.getWorldPosition(new THREE.Vector3()));
+    const phases = new Set();
+    const width = cfg.pawScale[0] * cfg.scaleBoost;
+    let previous = positions();
+    cat.startAction('loaf');
+    for (let frame = 0; cat.action && frame < 150; frame++) {
+      cat.update(1 / 24, pose);
+      phases.add(cat.action?.phase);
+      const current = positions();
+      for (const [index, point] of current.entries()) {
+        assert.ok(point.distanceTo(previous[index]) < width * 0.28, `${style} ${cat.action?.phase} ${point.distanceTo(previous[index]) / width}`);
+        if (cat.action?.phase === 'exit' && cat.action.progress < 0.20) {
+          assert.ok(Math.abs(point.y - cfg.pawScale[1] * 0.65 * 0.5 * cfg.scaleBoost) < 1e-7);
+        }
+      }
+      previous = current;
+    }
+    assert.deepEqual([...phases], ['enter', 'hold', 'exit', undefined]);
+    assert.equal(cat.action, null);
+    assert.equal(cat.sitBlend, 1);
+    assert.deepEqual(torsoMesh.morphTargetInfluences, [0, 0]);
+    cat.update(0, pose);
+    positions().forEach((point, index) => assert.ok(point.distanceTo(previous[index]) < 1e-8));
+  }
+});
+
 test('both realistic and cute cat styles produce finite animated geometry and valid viewport bounds', () => {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-640, 640, 360, -360, 0.1, 4000);

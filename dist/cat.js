@@ -1168,9 +1168,17 @@ export class CatAppearance {
     const wantsSit = !moving && (idle || this.idleSeconds > 1.65);
     this.sitBlend = lerp(this.sitBlend, wantsSit ? 1 : 0, 1 - Math.exp(-stepDt * (wantsSit ? 2.4 : 9.0)));
     const stretch = this.action?.name === 'stretch' ? this.actionBlend : 0;
-    const loaf = this.action?.name === 'loaf' ? this.actionBlend : 0;
     const phase = this.action?.phase;
     const progress = this.action?.progress ?? 0;
+    let loaf = 0;
+    let loafPaws = 0;
+    if (this.action?.name === 'loaf') {
+      // Settle after tucking the feet, then lift the chest before stepping out.
+      loaf = phase === 'enter' ? smoothstep(0.13, 1, progress)
+        : phase === 'exit' ? 1 - smoothstep(0, 0.85, progress) : 1;
+      loafPaws = phase === 'enter' ? smoothstep(0, 0.83, progress)
+        : phase === 'exit' ? 1 - smoothstep(0.20, 1, progress) : 1;
+    }
     const arch = stretch > 0 && phase === 'exit' ? Math.sin(Math.PI * progress) ** 2 : 0;
     const tremble = stretch > 0 && phase === 'hold'
       ? Math.sin(progress * TAU * 4) * Math.sin(progress * Math.PI) : 0;
@@ -1328,12 +1336,12 @@ export class CatAppearance {
       }
     }
 
-    if (stretch + loaf > 0) {
+    if (stretch + loafPaws > 0) {
       for (const leg of rig.legs) {
         const hip = leg.front ? cfg.frontHip : cfg.rearHip;
-        const x = leg.side * hip[0] * (loaf > 0 && leg.front ? 0.67 : 1);
-        const reach = !leg.front ? 3 : loaf > 0 ? -5 : -cfg.legUpperLen * 1.27;
-        this.poseLeg(leg, this.ik.axis.set(x, cfg.pawScale[1] * 0.65, hip[2] + reach), stretch + loaf);
+        const x = leg.side * hip[0] * (loafPaws > 0 && leg.front ? 0.67 : 1);
+        const reach = !leg.front ? 3 : loafPaws > 0 ? -5 : -cfg.legUpperLen * 1.27;
+        this.poseLeg(leg, this.ik.axis.set(x, cfg.pawScale[1] * 0.65, hip[2] + reach), stretch + loafPaws);
       }
     }
 
