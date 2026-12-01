@@ -148,6 +148,19 @@ test('the Tauri original waits for the snapshot, suspends its rAF, and keeps man
     assert.equal(cat.mock.callCount(), 1);
   });
 
+  await t.test('a cat catch-up frame refreshes world matrices only around rendering', t => {
+    const app = window.__spider;
+    app.setPet('cat-realistic');
+    app.state.paused = false;
+    const matrices = t.mock.method(app.catAppearance.root, 'updateMatrixWorld');
+    const before = app.diagnostics.frameCount;
+    const [id, animate] = frames.entries().next().value;
+    frames.delete(id);
+    animate(performance.now() + 100);
+    assert.ok(app.diagnostics.frameCount - before >= 3);
+    assert.equal(matrices.mock.callCount(), 2);
+  });
+
   pagehide();
   assert.equal(frames.size, 0);
   assert.equal(disposed, true);

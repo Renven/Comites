@@ -1142,7 +1142,7 @@ export class CatAppearance {
     this.rigs.cute.root.visible = this.active && this.style === 'cute';
   }
 
-  update(dt, {position, velocity, heading, angularVelocity = 0, size, speed = 1.25, sprinting = false, gesture = {}, motionPose = {}, idle = false}) {
+  update(dt, {position, velocity, heading, angularVelocity = 0, size, speed = 1.25, sprinting = false, gesture = {}, motionPose = {}, idle = false, deferMatrixWorld = false}) {
     this.size = size;
     this.heading = heading;
     if (!this.active) return;
@@ -1334,7 +1334,7 @@ export class CatAppearance {
       seg.rotation.set(liftPitch, wave + sitCurl + turnLag, 0, 'YXZ');
     }
 
-    this.root.updateMatrixWorld(true);
+    if (!deferMatrixWorld) this.root.updateMatrixWorld(true);
   }
 
   // Clean 2D Canvas fallback renderer when WebGL is unavailable.
