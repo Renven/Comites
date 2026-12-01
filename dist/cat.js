@@ -711,8 +711,9 @@ function createCatRig(styleName, shared) {
   };
   const torsoGeo = makeDeformedSphere(52, 38, sculptTorso);
   const flexedTorso = makeDeformedSphere(52, 38, (x, y, z) => sculptTorso(x, y, z, 1));
-  torsoGeo.morphAttributes.position = [flexedTorso.attributes.position];
-  torsoGeo.morphAttributes.normal = [flexedTorso.attributes.normal];
+  const archedTorso = makeDeformedSphere(52, 38, (x, y, z) => sculptTorso(x, y, z, -0.5));
+  torsoGeo.morphAttributes.position = [flexedTorso.attributes.position, archedTorso.attributes.position];
+  torsoGeo.morphAttributes.normal = [flexedTorso.attributes.normal, archedTorso.attributes.normal];
   const torsoMesh = addMesh(bodyPivot, torsoGeo, torsoMat);
   torsoMesh.scale.set(...cfg.torsoScale);
 
@@ -1106,10 +1107,12 @@ export class CatAppearance {
     // Front elbows fold back, rear knees fold forward.
     pole.z = leg.front ? 1 : -1;
     solveTwoBoneIK(hipPivot.position, target, pole, legUpperLen, legLowerLen, knee, end);
+    const jointBlend = smoothstep(0, 0.24, blend);
     axis.subVectors(knee, hipPivot.position).normalize();
-    hipPivot.quaternion.setFromUnitVectors(DOWN, axis);
-    axis.subVectors(end, knee).normalize().applyQuaternion(parent.copy(hipPivot.quaternion).invert());
-    kneePivot.quaternion.setFromUnitVectors(DOWN, axis);
+    ankle.setFromUnitVectors(DOWN, axis);
+    hipPivot.quaternion.slerp(ankle, jointBlend);
+    axis.subVectors(end, knee).normalize().applyQuaternion(parent.copy(ankle).invert());
+    kneePivot.quaternion.slerp(ankle.setFromUnitVectors(DOWN, axis), jointBlend);
 
     ankle.setFromAxisAngle(RIGHT, pawPitch);
     parent.copy(frame.parent.quaternion).multiply(frame.quaternion)
@@ -1165,10 +1168,16 @@ export class CatAppearance {
     const wantsSit = !moving && (idle || this.idleSeconds > 1.65);
     this.sitBlend = lerp(this.sitBlend, wantsSit ? 1 : 0, 1 - Math.exp(-stepDt * (wantsSit ? 2.4 : 9.0)));
     const stretch = this.action?.name === 'stretch' ? this.actionBlend : 0;
+    const phase = this.action?.phase;
+    const progress = this.action?.progress ?? 0;
+    const arch = stretch > 0 && phase === 'exit' ? Math.sin(Math.PI * progress) ** 2 : 0;
+    const tremble = stretch > 0 && phase === 'hold'
+      ? Math.sin(progress * TAU * 4) * Math.sin(progress * Math.PI) : 0;
     const sitBlend = this.sitBlend * (1 - stretch);
-    rig.chestPivot.rotation.x = -0.16 * stretch;
-    rig.pelvisPivot.rotation.x = 0.13 * stretch;
+    rig.chestPivot.rotation.x = -0.16 * stretch + 0.12 * arch + 0.012 * tremble;
+    rig.pelvisPivot.rotation.x = 0.13 * stretch - 0.10 * arch;
     rig.torsoMesh.morphTargetInfluences[0] = stretch;
+    rig.torsoMesh.morphTargetInfluences[1] = arch;
     rig.chestCore.scale.y = (cfg.isCute ? 20 : 18.5) * (1 - (cfg.isCute ? 0.23 : 0.04) * stretch);
 
     // ── Body Bounce, Lean, Spine Flex & Breathing ──
@@ -1180,7 +1189,7 @@ export class CatAppearance {
     rig.bodyPivot.position.set(
       (gesture.leanX || 0) * 0.45 * patrolWeight,
       lerp(cfg.torsoY + walkBob + gallopArc + breath - sitDrop, cfg.torsoY * 0.88, stretch)
-        + (gesture.height || 0) * 0.8 * patrolWeight,
+        + (gesture.height || 0) * 0.8 * patrolWeight + arch * 2.5 + tremble * 0.35,
       (gesture.leanZ || 0) * 0.4 * patrolWeight,
     );
 
@@ -1258,7 +1267,7 @@ export class CatAppearance {
       const sprintPin = this.sprintBlend * 0.22;
       const curiousSwivel = headYaw * 0.16;
       ear.pivot.rotation.set(
-        ear.baseRot.x - sprintPin * 0.6 + earKick * 0.4,
+        ear.baseRot.x - sprintPin * 0.6 + earKick * 0.4 - 0.09 * arch,
         ear.baseRot.y + curiousSwivel,
         ear.baseRot.z - ear.side * (sprintPin + earKick),
         'YXZ',
@@ -1347,7 +1356,8 @@ export class CatAppearance {
       const wave = Math.sin(this.clock * swayRate - i * 0.58) * swayAmp * (0.45 + frac * 0.95);
       const sitCurl = this.sitBlend * (0.14 + frac * 0.24);
       const turnLag = -this.turnSmooth * 0.075 * (0.4 + frac);
-      seg.rotation.set(liftPitch, wave + sitCurl + turnLag, 0, 'YXZ');
+      const stretchFollow = arch > 0 ? arch * Math.sin(progress * Math.PI - frac * 1.2) * 0.07 : 0;
+      seg.rotation.set(liftPitch, wave + sitCurl + turnLag + stretchFollow, 0, 'YXZ');
     }
 
     if (!deferMatrixWorld) this.root.updateMatrixWorld(true);

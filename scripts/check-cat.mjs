@@ -274,6 +274,48 @@ test('both cats lower the chest and extend the front paws with all four paws gro
   }
 });
 
+test('stretch keeps the planted toes still through the tremble and eases back into sitting at 24fps', () => {
+  const cat = createBothRigs();
+  const still = new THREE.Vector3();
+  const pose = {position: still, velocity: still, size: 0.5, heading: -2.5, idle: true};
+  for (const style of ['realistic', 'cute']) {
+    cat.setStyle(style);
+    cat.sitBlend = 1;
+    cat.update(0, pose);
+    const {legs, cfg, torsoMesh, bodyPivot} = cat.rigs[style];
+    const feet = legs.filter(leg => leg.front).map(leg => leg.pawPivot);
+    const toes = () => feet.map(foot => foot.localToWorld(new THREE.Vector3(0, -cfg.pawScale[1] * 0.65, -cfg.pawScale[2] * 0.82)));
+    const width = cfg.pawScale[0] * 2 * 0.5 * cfg.scaleBoost;
+    let previous = toes();
+    let planted;
+    let arch = 0;
+    const heights = [];
+    cat.startAction('stretch');
+    for (let frame = 0; cat.action && frame < 80; frame++) {
+      cat.update(1 / 24, pose);
+      const current = toes();
+      arch = Math.max(arch, torsoMesh.morphTargetInfluences[1]);
+      if (cat.action?.phase === 'hold') {
+        planted ??= current;
+        heights.push(bodyPivot.position.y);
+        for (const [index, toe] of current.entries()) {
+          assert.ok(Math.hypot(toe.x - planted[index].x, toe.z - planted[index].z) <= width * 0.1);
+          assert.ok(Math.abs(toe.y) < 1e-7);
+        }
+      }
+      for (const [index, toe] of current.entries()) {
+        assert.ok(toe.distanceTo(previous[index]) <= 0.55 * width, `${style} ${cat.action?.phase} ${toe.distanceTo(previous[index]) / width}`);
+      }
+      previous = current;
+    }
+    assert.equal(cat.action, null);
+    assert.ok(heights.length >= 20 && Math.max(...heights) - Math.min(...heights) > 0.4);
+    assert.ok(arch > 0.95);
+    assert.deepEqual(torsoMesh.morphTargetInfluences, [0, 0]);
+    assert.equal(cat.sitBlend, 1);
+  }
+});
+
 test('both realistic and cute cat styles produce finite animated geometry and valid viewport bounds', () => {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-640, 640, 360, -360, 0.1, 4000);

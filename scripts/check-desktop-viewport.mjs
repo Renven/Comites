@@ -84,6 +84,23 @@ test('crop follows the posed vertices and their shadows when a bone moves', () =
   assert(contains(content, project(new Vector3(tip.x - .4 * height, -.5, tip.z + .36 * height))));
 });
 
+test('the cached bounding box covers torso morphs and their shadows', () => {
+  const {scene, project, measure} = setup();
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute([0, 0, 0, 10, 5, 15, 20, 15, 10], 3));
+  geometry.morphAttributes.position = [new Float32BufferAttribute([0, 0, 0, 10, 5, 15, 600, 120, -160], 3)];
+  const torso = new Mesh(geometry, new MeshBasicMaterial());
+  torso.castShadow = true;
+  scene.add(torso);
+  const initial = measure(desktop);
+  torso.morphTargetInfluences[0] = 1;
+  const tip = torso.getVertexPosition(2, new Vector3()).applyMatrix4(torso.matrixWorld);
+  assert(contains(initial, project(tip)));
+  const height = -.5 - tip.y;
+  assert(contains(initial, project(new Vector3(tip.x - .4 * height, -.5, tip.z + .36 * height))));
+  assert.deepEqual(measure(desktop), initial);
+});
+
 test('continuous movement keeps old and new surfaces anchored to the same local pixel', () => {
   const content = {x: 0, y: 0, width: 380, height: 410};
   const anchor = {x: 190, y: 205};

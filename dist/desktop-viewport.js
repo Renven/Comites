@@ -54,7 +54,12 @@ export function createContentBounds(scene, camera) {
       let cached = boxes.get(geometry);
       if (!cached || cached.version !== position.version) {
         const box = cached?.box ?? new Box3();
-        box.setFromBufferAttribute(position);
+        if (geometry.morphAttributes.position?.length) {
+          geometry.computeBoundingBox();
+          box.copy(geometry.boundingBox);
+        } else {
+          box.setFromBufferAttribute(position);
+        }
         cached = {box, version: position.version};
         boxes.set(geometry, cached);
       }
