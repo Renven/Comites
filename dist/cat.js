@@ -859,11 +859,11 @@ function createCatRig(styleName, shared) {
   nPos.needsUpdate = true;
   noseGeo.computeVertexNormals();
   const nose = addMesh(muzzleGroup, noseGeo, noseMat, false);
-  nose.position.set(0, 0.9, -cfg.muzzleScale[2] * 0.44);
+  nose.position.set(0, 0.9, -cfg.muzzleScale[2] * (cfg.isCute ? 0.44 : 0.70));
   nose.scale.set(cfg.isCute ? 2.75 : 2.45, cfg.isCute ? 2.1 : 1.9, 2.1);
 
   const philtrum = addMesh(muzzleGroup, shared.cylGeo, noseLineMat, false);
-  philtrum.position.set(0, -1.1, -cfg.muzzleScale[2] * 0.40);
+  philtrum.position.set(0, -1.1, -cfg.muzzleScale[2] * (cfg.isCute ? 0.40 : 0.58));
   philtrum.scale.set(0.28, 1.8, 0.28);
 
   // Fine snowy-white whiskers (6 per side + 2 eyebrow whiskers per side)
