@@ -426,6 +426,38 @@ test('licking selects the camera-side paw and holds its dorsal surface just belo
   }
 });
 
+test('licking makes three tongue strokes, lowers the paw, and finishes in the same seated pose', () => {
+  const cat = createBothRigs();
+  const still = new THREE.Vector3();
+  const pose = {position: still, velocity: still, size: 0.5, heading: 2.35, idle: true};
+  for (const style of ['realistic', 'cute']) {
+    cat.setStyle(style);
+    cat.sitBlend = 1;
+    cat.update(0, pose);
+    const {legs, tongue} = cat.rigs[style];
+    const lifted = legs[0].pawPivot;
+    cat.startAction('lick');
+    let strokes = 0, visible = false, peakY = -Infinity;
+    for (let frame = 0; cat.action && frame < 80; frame++) {
+      cat.update(1 / 24, pose);
+      if (tongue.visible) {
+        assert.equal(cat.action.phase, 'hold');
+        peakY = Math.max(peakY, lifted.getWorldPosition(new THREE.Vector3()).y);
+        if (!visible) strokes++;
+      }
+      visible = tongue.visible;
+    }
+    assert.equal(strokes, 3);
+    assert.equal(cat.action, null);
+    assert.equal(tongue.visible, false);
+    assert.equal(cat.sitBlend, 1);
+    const settled = lifted.getWorldPosition(new THREE.Vector3());
+    assert.ok(peakY - settled.y > 4);
+    cat.update(0, pose);
+    assert.ok(lifted.getWorldPosition(new THREE.Vector3()).distanceTo(settled) < 1e-8);
+  }
+});
+
 test('both realistic and cute cat styles produce finite animated geometry and valid viewport bounds', () => {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-640, 640, 360, -360, 0.1, 4000);

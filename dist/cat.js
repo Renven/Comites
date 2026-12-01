@@ -787,6 +787,9 @@ function createCatRig(styleName, shared) {
   const chin = addMesh(muzzleGroup, shared.sphereGeo, whiteFurMat, false);
   chin.position.set(0, -3.5, 0.2);
   chin.scale.set(cfg.isCute ? 4.4 : 3.8, 2.4, 3.2);
+  const tongue = addMesh(muzzleGroup, shared.lowSphereGeo, makeMatteCoat({color: 0xd85a70}), false);
+  tongue.visible = false;
+  tongue.rotation.x = -0.25;
 
   // Adorable baby-pink triangular cat nose (photo 160539!)
   const noseGeo = new THREE.SphereGeometry(1, 18, 14);
@@ -993,6 +996,7 @@ function createCatRig(styleName, shared) {
     torsoMesh,
     headPivot,
     muzzleGroup,
+    tongue,
     maneGroup,
     chestCore,
     legs,
@@ -1176,6 +1180,7 @@ export class CatAppearance {
     const lickSide = this.action?.side ?? 0;
     const phase = this.action?.phase;
     const progress = this.action?.progress ?? 0;
+    const lickStroke = lick > 0 && phase === 'hold' ? Math.max(0, Math.sin(TAU * 3 * progress)) ** 2 : 0;
     let loaf = 0;
     let loafPaws = 0;
     if (this.action?.name === 'loaf') {
@@ -1241,8 +1246,13 @@ export class CatAppearance {
       cfg.headOrigin[2] - cfg.frontHip[2] + sitBlend * 5.0 - 4.5 * lick,
     );
     rig.headPivot.rotation.set(headPitch, headYaw, headRoll, 'YXZ');
-    rig.headPivot.rotation.x += 0.06 * stretch + 0.32 * loaf - 0.34 * lick;
+    rig.headPivot.rotation.x += 0.06 * stretch + 0.32 * loaf - 0.34 * lick - 0.07 * lickStroke;
     rig.headPivot.rotation.z += lickSide * lick * 0.07;
+    rig.tongue.visible = lickStroke > 0.065;
+    if (rig.tongue.visible) {
+      rig.tongue.position.set(lickSide * 2.1, MOUTH_CONTACT.y - 0.45 * lickStroke, MOUTH_CONTACT.z - 0.9 * lickStroke);
+      rig.tongue.scale.set(1.0, 0.42, 1.55 * lickStroke);
+    }
 
     // ── Natural Blinking & Slow Cat-Blink ──
     this.blinkTimer -= stepDt;
@@ -1354,6 +1364,7 @@ export class CatAppearance {
     if (lick > 0) {
       const {axis, target} = this.ik;
       const [pawWidth, pawHeight, pawLength] = cfg.pawScale;
+      const lift = phase === 'exit' ? 1 - smoothstep(0, 0.78, progress) : lick;
       for (const leg of rig.legs) {
         if (!leg.front) continue;
         if (leg.side === lickSide) {
@@ -1361,7 +1372,7 @@ export class CatAppearance {
           target.set(0, pawHeight * 0.82, -pawLength * 0.82).applyAxisAngle(RIGHT, LICK_PAW_PITCH);
           axis.sub(target);
           axis.y -= pawWidth * 0.03;
-          this.poseLeg(leg, axis, lick, LICK_PAW_PITCH, 0.85);
+          this.poseLeg(leg, axis, lift, LICK_PAW_PITCH, 0.85);
         } else {
           axis.set(leg.side * cfg.frontHip[0] * 0.88, pawHeight * 0.65, cfg.frontHip[2] + 3);
           this.poseLeg(leg, axis, lick);
