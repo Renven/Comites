@@ -34,6 +34,23 @@ export function createContentBounds(scene, camera) {
       if (!geometry || object.material?.isShadowMaterial) return;
       const position = geometry.getAttribute('position');
       if (!position) return;
+      const includeVertex = () => {
+        include(world);
+        if (object.castShadow && groundY !== null) {
+          for (const shadow of shadows) {
+            const height = groundY - world.y;
+            shadowPoint.set(world.x + shadow.x * height, groundY, world.z + shadow.z * height);
+            include(shadowPoint);
+          }
+        }
+      };
+      if (object.isSkinnedMesh) {
+        for (let vertex = 0; vertex < position.count; vertex++) {
+          object.getVertexPosition(vertex, world).applyMatrix4(object.matrixWorld);
+          includeVertex();
+        }
+        return;
+      }
       let cached = boxes.get(geometry);
       if (!cached || cached.version !== position.version) {
         const box = cached?.box ?? new Box3();
@@ -45,14 +62,7 @@ export function createContentBounds(scene, camera) {
       for (let corner = 0; corner < 8; corner++) {
         world.set(corner & 1 ? max.x : min.x, corner & 2 ? max.y : min.y,
           corner & 4 ? max.z : min.z).applyMatrix4(object.matrixWorld);
-        include(world);
-        if (object.castShadow && groundY !== null) {
-          for (const shadow of shadows) {
-            const height = groundY - world.y;
-            shadowPoint.set(world.x + shadow.x * height, groundY, world.z + shadow.z * height);
-            include(shadowPoint);
-          }
-        }
+        includeVertex();
       }
     });
     if (![minX, minY, maxX, maxY].every(Number.isFinite)) {

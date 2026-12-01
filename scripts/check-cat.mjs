@@ -159,16 +159,25 @@ test('cheek and flank fur are integrated into the head and torso surfaces', () =
   }
 });
 
-test('the tail tip batches its white fur without joining animated segments', () => {
+test('an opaque painted tail surface follows the original chain of joints', () => {
   const cat = createBothRigs();
-  const batchIndices = 2 * cat.shared.sphereGeo.index.count;
-  for (const {tailSegments} of Object.values(cat.rigs)) {
+  for (const {tailMesh, tailSegments} of Object.values(cat.rigs)) {
+    assert.deepEqual(tailMesh.skeleton.bones, tailSegments);
+    assert.equal(tailMesh.material.transparent, false);
+    assert.equal(tailMesh.material.vertexColors, true);
+    assert.equal(tailMesh.castShadow, true);
+    const {position, color, skinWeight} = tailMesh.geometry.attributes;
+    assert.equal(color.count, position.count);
+    assert.equal(skinWeight.count, position.count);
     for (const [i, segment] of tailSegments.entries()) {
       if (i > 0) assert.equal(segment.parent, tailSegments[i - 1]);
-      const batches = segment.children.filter(mesh => mesh.geometry?.index?.count === batchIndices);
-      assert.equal(batches.length, i === tailSegments.length - 1 ? 1 : 0);
-      assert.ok(batches.every(mesh => !mesh.castShadow));
+      assert.ok(segment.children.every(child => child.isBone));
     }
+    const vertex = position.count - 1;
+    const rest = tailMesh.getVertexPosition(vertex, new THREE.Vector3());
+    tailSegments[1].rotation.x = 0.35;
+    cat.root.updateMatrixWorld(true);
+    assert.ok(rest.distanceTo(tailMesh.getVertexPosition(vertex, new THREE.Vector3())) > 1);
   }
 });
 

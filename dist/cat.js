@@ -437,6 +437,49 @@ function makeCapsuleLimbGeometry(rTop, rBot, length) {
   return geo;
 }
 
+function makeTailGeometry(radii, length) {
+  const sides = 14;
+  const rings = radii.length * 4 + 5;
+  const positions = [], colors = [], joints = [], weights = [], indices = [];
+  const dark = new THREE.Color('#201b17'), tabby = new THREE.Color('#514236');
+  const pale = new THREE.Color('#c9c0b4'), color = new THREE.Color();
+  for (let ring = 0; ring < rings; ring++) {
+    const along = ring / (rings - 1);
+    const distance = lerp(-0.46, radii.length + 0.79, along);
+    const root = clamp(Math.floor(distance), 0, radii.length - 1);
+    const next = Math.min(root + 1, radii.length - 1);
+    const blend = root === next ? 0 : clamp(distance - root, 0, 1);
+    const cap = smoothstep(radii.length + 0.79, radii.length - 0.30, distance);
+    const radius = lerp(radii[root], radii[next], blend) * cap * lerp(0.56, 1, smoothstep(-0.46, 0.6, distance));
+    for (let side = 0; side < sides; side++) {
+      const angle = TAU * side / sides;
+      const x = Math.cos(angle), y = Math.sin(angle);
+      const grain = valueNoise2(x * 6 + y * 3, along * 39);
+      const plume = 1 + (grain - 0.5) * 0.065;
+      positions.push(x * radius * 0.84 * plume, y * radius * 0.86 * plume, length * distance);
+      joints.push(root, next, 0, 0);
+      weights.push(1 - blend, blend, 0, 0);
+      const stripe = smoothstep(-0.40, 0.70, Math.sin(along * 76 + x * 1.6 + y * 0.6 + grain)) * 0.50;
+      const underside = smoothstep(0.59, 0.99, along) * smoothstep(-0.30, -0.87, y + (grain - 0.5) * 0.16);
+      color.copy(dark).lerp(tabby, stripe + grain * 0.16).lerp(pale, underside * 0.70);
+      colors.push(color.r, color.g, color.b);
+      if (ring < rings - 1) {
+        const a = ring * sides + side;
+        const b = ring * sides + (side + 1) % sides;
+        indices.push(a, b, a + sides, b, b + sides, a + sides);
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    .setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+    .setAttribute('skinIndex', new THREE.Uint16BufferAttribute(joints, 4))
+    .setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4))
+    .setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 // Two initial styles of the user's long-haired tabby & white cat, scaled ~1.22x for great presence at default 0.50x!
 const STYLE_CONFIG = {
   realistic: {
@@ -602,16 +645,6 @@ function createCatRig(styleName, shared) {
     sheen: 0.45,
     sheenColor: new THREE.Color('#ffffff'),
     sheenRoughness: 0.80,
-  });
-  const creamFurMat = new THREE.MeshPhysicalMaterial({
-    color: '#eae4d9',
-    normalMap: furDetail.normalMap,
-    normalScale: new THREE.Vector2(0.18, 0.16),
-    roughness: 0.95,
-    metalness: 0,
-    sheen: 0.40,
-    sheenColor: new THREE.Color('#fff8ee'),
-    sheenRoughness: 0.82,
   });
   const darkTabbyMat = new THREE.MeshPhysicalMaterial({
     color: '#1b1612',
@@ -1004,74 +1037,27 @@ function createCatRig(styleName, shared) {
     });
   }
 
-  // ── Luxurious Smooth-Flowing Articulated Bottle-Brush Plume Tail ──
-  // Seamless overlapping velvety plume segments + rich dark-tabby & snowy-white underside silky wisps!
+  // One painted surface follows the existing articulated tail.
   const tailSegments = [];
   let tailParent = bodyPivot;
   for (let i = 0; i < cfg.tailPlumeRadius.length; i++) {
-    const seg = new THREE.Group();
+    const seg = new THREE.Bone();
     if (i === 0) seg.position.set(...cfg.tailBase);
     else seg.position.set(0, 0, cfg.tailSegLen);
     tailParent.add(seg);
 
-    const r = cfg.tailPlumeRadius[i];
-    const isTip = i === cfg.tailPlumeRadius.length - 1;
-    // Unified dark tabby plume core with generous overlap so segments blend smoothly without pinching!
-    const core = addMesh(seg, shared.sphereGeo, darkTabbyMat);
-    core.position.set(0, 0, cfg.tailSegLen * 0.50);
-    core.scale.set(r * 0.76, r * 0.78, cfg.tailSegLen * 1.18);
-
-    // Signature snowy-white underside / inner-curl frosting near the tail tip (photos 160438 & 160522!)
-    if (isTip) {
-      const whiteTipTransforms = [
-        new THREE.Matrix4().makeScale(r * 0.56, r * 0.44, cfg.tailSegLen * 1.05)
-          .setPosition(0, -r * 0.34, cfg.tailSegLen * 0.58),
-        new THREE.Matrix4().makeScale(r * 0.66, r * 0.56, r * 0.86)
-          .setPosition(0, -r * 0.22, cfg.tailSegLen * 0.92),
-      ];
-      addMesh(seg, mergeGeometryCopies(shared.sphereGeo, whiteTipTransforms, true), whiteFurMat, false);
-    } else if (i >= 4) {
-      const whiteUnder = addMesh(seg, shared.sphereGeo, i >= 5 ? whiteFurMat : creamFurMat, false);
-      whiteUnder.position.set(0, -r * 0.34, cfg.tailSegLen * 0.58);
-      whiteUnder.scale.set(r * 0.56, r * 0.44, cfg.tailSegLen * 1.05);
-    }
-
-    // Silky feathering fur wisps streaming smoothly along the plume tail!
-    addSilkyFurWisps(seg, [
-      {
-        count: 68,
-        center: [0, 0, cfg.tailSegLen * 0.50],
-        radii: [r * 0.74, r * 0.76, cfg.tailSegLen * 0.85],
-        flow: [0, 0.08, 0.98],
-        lengthRange: [r * 0.50, r * 0.95],
-        width: 1.55,
-        colorA: '#1c1713',
-        colorB: '#4a3b2c',
-        maskFn: (ux, uy) => i < 4 || uy > -0.22,
-      },
-      ...(i >= 4 ? [{
-        count: 42,
-        center: [0, -r * 0.32, cfg.tailSegLen * 0.56],
-        radii: [r * 0.54, r * 0.42, cfg.tailSegLen * 0.78],
-        flow: [0, -0.32, 0.90],
-        lengthRange: [r * 0.45, r * 0.88],
-        width: 1.5,
-        colorA: '#faf8f4',
-        colorB: '#e6dfd5',
-        maskFn: (ux, uy) => uy < 0.18,
-      }] : []),
-    ], 31900 + i * 211, 0.58);
-
-    // Lush rounded plume tip cap
-    if (isTip) {
-      const tipDark = addMesh(seg, shared.sphereGeo, darkTabbyMat, false);
-      tipDark.position.set(0, r * 0.22, cfg.tailSegLen * 1.02);
-      tipDark.scale.set(r * 0.70, r * 0.60, r * 0.90);
-    }
-
     tailSegments.push(seg);
     tailParent = seg;
   }
+  const tailMesh = new THREE.SkinnedMesh(makeTailGeometry(cfg.tailPlumeRadius, cfg.tailSegLen),
+    new THREE.MeshLambertMaterial({vertexColors: true}));
+  tailMesh.position.set(...cfg.tailBase);
+  tailMesh.castShadow = true;
+  tailMesh.receiveShadow = true;
+  tailMesh.frustumCulled = false;
+  bodyPivot.add(tailMesh);
+  rigRoot.updateMatrixWorld(true);
+  tailMesh.bind(new THREE.Skeleton(tailSegments));
 
   return {
     styleName,
@@ -1087,6 +1073,7 @@ function createCatRig(styleName, shared) {
     restingPupil,
     pupilAxes,
     tailSegments,
+    tailMesh,
   };
 }
 

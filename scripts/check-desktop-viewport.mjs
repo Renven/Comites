@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Scene, Mesh, BoxGeometry, PlaneGeometry, MeshBasicMaterial, ShadowMaterial,
-  DirectionalLight, OrthographicCamera, Vector3, BufferGeometry, Float32BufferAttribute} from '../dist/assets/three.module.js';
+  DirectionalLight, OrthographicCamera, Vector3, BufferGeometry, Float32BufferAttribute,
+  Uint16BufferAttribute, Bone, Skeleton, SkinnedMesh} from '../dist/assets/three.module.js';
 import {createContentBounds, chooseViewport, computeViewportPlacement} from '../dist/desktop-viewport.js';
 
 const desktop = {x: -1920, y: -180, width: 3360, height: 1080};
@@ -61,6 +62,26 @@ test('transforms, edited hair vertices and newly visible geometry update the mea
   assert(visible.width > moved.width);
   geometry.attributes.position.setX(1, 1300); geometry.attributes.position.needsUpdate = true;
   assert(measure(desktop).width > visible.width);
+});
+
+test('crop follows the posed vertices and their shadows when a bone moves', () => {
+  const {scene, project, measure} = setup();
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute([0, 0, 0, 10, 5, 15, 20, 15, 10], 3));
+  geometry.setAttribute('skinIndex', new Uint16BufferAttribute(new Uint16Array(12), 4));
+  geometry.setAttribute('skinWeight', new Float32BufferAttribute([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0], 4));
+  const joint = new Bone();
+  const plume = new SkinnedMesh(geometry, new MeshBasicMaterial());
+  plume.castShadow = true;
+  plume.add(joint);
+  scene.add(plume);
+  plume.bind(new Skeleton([joint]));
+  joint.position.set(650, 100, 40);
+  const content = measure(desktop);
+  const tip = plume.getVertexPosition(2, new Vector3()).applyMatrix4(plume.matrixWorld);
+  assert(contains(content, project(tip)));
+  const height = -.5 - tip.y;
+  assert(contains(content, project(new Vector3(tip.x - .4 * height, -.5, tip.z + .36 * height))));
 });
 
 test('continuous movement keeps old and new surfaces anchored to the same local pixel', () => {
