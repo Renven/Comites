@@ -289,6 +289,10 @@ Windows 原生采样在解锁后通过隔离 WebView2 悬浮窗完成。从仓�
 
 步骤 16 增加了三次短促伸舌与同拍点头，随后先放爪、再收头。双风格 24fps 序列见 `16-realistic-lick-24fps.gif`、`16-cute-lick-24fps.gif`，关键帧见 `16-lick-phases.png`。测试计数为三次，放爪后舌头隐藏且坐姿恢复。
 
+步骤 17 已接入闲置顺序。停稳且没有移动指令满 16 秒后，依次轮播伸懒腰、揣手手和舔爪子。`npm.cmd run check`、56 项 Node 回归和 `node scripts/check-desktop-motion.mjs --cat-idle-priority` 通过。后者用实际桌面路由校验两种风格，走路、冲刺、避让均在下一模拟步清理动作。旧桌面全程路由脚本的 `manual-horizontal-slow` 断言在步骤 16 的原始工作树也复现，留待单独复核。
+
+步骤 17 暂待 Windows 原生性能放行。`node output/catcat-baseline/compare-17.mjs` 在首个场景开始前收到 `suspended: true`。`17-native-stderr.log` 同时记录了 `session_locked=true` 与 `display_off=true`，因此没有有效采样。唤醒并解锁后继续六个同窗场景，采样覆盖动作帧、静止帧率、384×384 画布与零增量门槛。待 `17-native-comparison.json` 通过后勾选步骤 17，再进入步骤 18。
+
 ## 最终验收
 
 完成下列三个步骤，记录证据后才可标记计划完成。

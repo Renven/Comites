@@ -60,6 +60,11 @@ function assertVisibleVertices(bounds, viewport) {
 }
 const screen = (x, y, width, height) => ({frame: {x, y, width, height}, workArea: {x, y: y + 28, width, height: height - 28}});
 
+if (process.argv.includes('--cat-idle-priority')) {
+  checkCatIdlePriority();
+  process.exit(0);
+}
+
 for (const [name, screens, mode, speed = 1.25] of [
   ['horizontal-roam', [screen(0, 0, 1440, 900), screen(1440, -180, 1920, 1080)], 'roam'],
   ['vertical-roam', [screen(0, 0, 1440, 900), screen(-300, -1080, 1920, 1080)], 'roam'],
@@ -319,4 +324,48 @@ for (const [name, screens, speed, fast] of [
   if (!fast) assert(duration > 6, 'Slow route did not exercise the former six-second timeout');
   if (fast) assert(recovery > 0, `${name}: lost the final dash recovery`);
   console.log(JSON.stringify({scenario: name, duration, displaysVisited: visited.size, recoveryFrames: recovery}));
+}
+
+function checkCatIdlePriority() {
+  const displays = [screen(0, 0, 1440, 900)];
+  const bounds = desktopBounds(displays);
+  globalThis.innerWidth = bounds.width;
+  globalThis.innerHeight = bounds.height;
+  spider.renderer.render = () => {};
+  listeners.get('resize')();
+  const project = world => {
+    const p = world.clone().project(spider.camera);
+    return {x: (p.x + 1) * bounds.width / 2, y: (1 - p.y) * bounds.height / 2};
+  };
+  const unproject = point => {
+    ray.setFromCamera(new Vector2(point.x / bounds.width * 2 - 1, 1 - point.y / bounds.height * 2), spider.camera);
+    return ray.ray.intersectPlane(floor, new Vector3());
+  };
+  const behavior = new DesktopBehavior(spider, displays, false, project, unproject, bounds);
+  window.__spiderDesktop = behavior;
+  const step = () => {timestamp += 1000 / 120; frame(timestamp);};
+  for (const pet of ['cat-realistic', 'cat-cute']) {
+    spider.setPet(pet);
+    spider.state.mode = 'observe';
+    spider.state.size = 0.5;
+    const cat = spider.catAppearance;
+    for (const mode of ['walk', 'sprint', 'avoid']) {
+      spider.cancelManual();
+      spider.position.copy(unproject({x: 600, y: 420}));
+      spider.velocity.set(0, 0, 0);
+      spider.goal.copy(spider.position);
+      cat.idleActionSeconds = 16;
+      step();
+      assert(cat.action, `${pet} could not start an idle action`);
+      if (mode === 'avoid') assert(behavior.avoid({x: 592, y: 418}));
+      else spider.commandMove({clientX: 820, clientY: 415, button: 0}, mode === 'sprint');
+      step();
+      assert.equal(cat.action, null, `${pet} idle action ignored ${mode}`);
+      assert.equal(cat.idleActionSeconds, 0);
+      cat.idleActionSeconds = 16;
+      step();
+      assert.equal(cat.action, null, `${pet} started an idle action during ${mode}`);
+    }
+  }
+  console.log(JSON.stringify({scenario: 'cat-idle-action-input-priority', styles: 2, commands: ['walk', 'sprint', 'avoid']}));
 }

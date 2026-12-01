@@ -213,7 +213,9 @@ function updateMotion(dt){
  for(const l of legs)l.hip.position.copy(l.localHip).applyMatrix4(body.matrixWorld);
  gait.tick(dt,position,heading,motion,s,driveSpeed,moving&&!motion.isAtGoal(goal,s)&&goal.distanceTo(position)>25*s/1.5);
  if(isCat){
-  ensureCat().update(dt,{position,velocity,heading,angularVelocity:motion.appliedAngularVelocity,size:s,speed:driveSpeed,sprinting,gesture,motionPose:motion.pose,idle:idle||settled,deferMatrixWorld:true});
+  const idleActionsAllowed=!manual&&!window.__spiderDesktop?.manualActive&&!motion.arriving
+   &&velocity.lengthSq()<.0001&&(!moving||motion.isAtGoal(goal,s));
+  ensureCat().update(dt,{position,velocity,heading,angularVelocity:motion.appliedAngularVelocity,size:s,speed:driveSpeed,sprinting,gesture,motionPose:motion.pose,idle:idle||settled,idleActionsAllowed,deferMatrixWorld:true});
  }else{
   for(const l of legs)solveLeg(l,s);
   appearance.update(s,heading+gesture.bodyYaw,gesture);

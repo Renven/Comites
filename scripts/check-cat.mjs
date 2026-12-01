@@ -458,6 +458,35 @@ test('licking makes three tongue strokes, lowers the paw, and finishes in the sa
   }
 });
 
+test('three idle actions rotate in both styles and the next moving step immediately clears the pose', () => {
+  const cat = createBothRigs();
+  const still = new THREE.Vector3();
+  const pose = {position: still, velocity: still, size: 0.5, heading: 2.35, idle: true, deferMatrixWorld: true};
+  const advance = (frames, allowed) => {
+    const actions = [];
+    for (let index = 0; index < frames; index++) {
+      const previous = cat.action;
+      cat.update(1 / 24, {...pose, idleActionsAllowed: allowed});
+      if (cat.action && cat.action !== previous) actions.push(cat.action.name);
+    }
+    return actions;
+  };
+  for (const style of ['realistic', 'cute']) {
+    cat.setStyle(style);
+    assert.deepEqual(advance(480, false), []);
+    assert.deepEqual(advance(1520, true), ['stretch', 'loaf', 'lick']);
+    assert.equal(cat.action, null);
+    cat.startAction('stretch');
+    advance(24, true);
+    assert.ok(cat.actionBlend > 0.5);
+    assert.deepEqual(advance(1, false), []);
+    assert.equal(cat.action, null);
+    assert.deepEqual(cat.rigs[style].torsoMesh.morphTargetInfluences, [0, 0]);
+    assert.deepEqual(advance(20 * 24, false), []);
+    assert.deepEqual(advance(12 * 24, true), []);
+  }
+});
+
 test('both realistic and cute cat styles produce finite animated geometry and valid viewport bounds', () => {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-640, 640, 360, -360, 0.1, 4000);

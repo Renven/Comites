@@ -19,6 +19,8 @@ const ACTION_TIMING = {
   loaf: [0.9, 3.6, 0.9],
   lick: [0.7, 1.35, 0.7],
 };
+const IDLE_ACTIONS = ['stretch', 'loaf', 'lick'];
+const IDLE_ACTION_DELAY = 16;
 
 export function solveTwoBoneIK(origin, target, pole, upper, lower, knee, end) {
   end.subVectors(target, origin);
@@ -1049,6 +1051,8 @@ export class CatAppearance {
     this.heading = 0;
     this.action = null;
     this.actionBlend = 0;
+    this.idleActionSeconds = 0;
+    this.nextIdleAction = 0;
     this.ik = {target: V(), knee: V(), end: V(), axis: V(), pole: V(0, 0, 1),
       ankle: new THREE.Quaternion(), parent: new THREE.Quaternion()};
 
@@ -1057,14 +1061,20 @@ export class CatAppearance {
 
   setStyle(styleName) {
     const style = styleName === 'cute' ? 'cute' : 'realistic';
-    if (this.style !== style) this.cancelAction();
+    if (this.style !== style) {
+      this.cancelAction();
+      this.nextIdleAction = 0;
+    }
     this.style = style;
     this.syncVisibility();
   }
 
   setActive(active) {
     this.active = Boolean(active);
-    if (!this.active) this.cancelAction();
+    if (!this.active) {
+      this.cancelAction();
+      this.nextIdleAction = 0;
+    }
     this.syncVisibility();
   }
 
@@ -1078,6 +1088,19 @@ export class CatAppearance {
   cancelAction() {
     this.action = null;
     this.actionBlend = 0;
+    this.idleActionSeconds = 0;
+  }
+
+  updateIdleActions(dt, allowed) {
+    if (!allowed) {
+      this.cancelAction();
+      return;
+    }
+    if (this.action) return;
+    this.idleActionSeconds += dt;
+    if (this.idleActionSeconds < IDLE_ACTION_DELAY) return;
+    this.startAction(IDLE_ACTIONS[this.nextIdleAction]);
+    this.nextIdleAction = (this.nextIdleAction + 1) % IDLE_ACTIONS.length;
   }
 
   advanceAction(dt) {
@@ -1140,7 +1163,7 @@ export class CatAppearance {
     }
   }
 
-  update(dt, {position, velocity, heading, angularVelocity = 0, size, speed = 1.25, sprinting = false, gesture = {}, motionPose = {}, idle = false, deferMatrixWorld = false}) {
+  update(dt, {position, velocity, heading, angularVelocity = 0, size, speed = 1.25, sprinting = false, gesture = {}, motionPose = {}, idle = false, idleActionsAllowed, deferMatrixWorld = false}) {
     this.size = size;
     this.heading = heading;
     if (!this.active) return;
@@ -1149,6 +1172,7 @@ export class CatAppearance {
     const cfg = rig.cfg;
     const stepDt = Math.min(Math.max(dt, 0), 0.1);
     this.clock += stepDt;
+    if (stepDt > 0 && idleActionsAllowed !== undefined) this.updateIdleActions(stepDt, idleActionsAllowed);
     this.advanceAction(stepDt);
     const patrolWeight = 1 - this.actionBlend;
 
