@@ -718,14 +718,15 @@ function createCatRig(styleName, shared) {
     [-9, -13, -cfg.torsoScale[2] * 0.68, 10.5, 10.0, 9.0],
     [9, -13, -cfg.torsoScale[2] * 0.68, 10.5, 10.0, 9.0],
   ];
-  for (let i = 0; i < ruffPuffs.length; i++) {
-    const [px, py, pz, sx, sy, sz] = ruffPuffs[i];
-    const puff = addMesh(maneGroup, shared.puffGeo, i % 3 === 0 ? creamFurMat : whiteFurMat, false);
-    puff.position.set(px, py, pz);
-    puff.rotation.set(Math.PI * 0.85, px * 0.03, -px * 0.02);
-    const boost = cfg.isCute ? 1.12 : 1.0;
-    puff.scale.set(sx * boost * 0.82, sy * boost * 0.82, sz * boost * 0.82);
+  const whitePuffs = [], creamPuffs = [];
+  const puffScale = (cfg.isCute ? 1.12 : 1.0) * 0.82;
+  for (const [i, [px, py, pz, sx, sy, sz]] of ruffPuffs.entries()) {
+    const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI * 0.85, px * 0.03, -px * 0.02));
+    const batch = i % 3 === 0 ? creamPuffs : whitePuffs;
+    batch.push(new THREE.Matrix4().compose(V(px, py, pz), rotation, V(sx * puffScale, sy * puffScale, sz * puffScale)));
   }
+  addMesh(maneGroup, mergeGeometryCopies(shared.puffGeo, creamPuffs, true), creamFurMat, false);
+  addMesh(maneGroup, mergeGeometryCopies(shared.puffGeo, whitePuffs, true), whiteFurMat, false);
 
   // Soft plush white lower-flank cloud skirt so the cat looks genuinely fluffy from overhead (photo 160533!)
   for (const side of [-1, 1]) {

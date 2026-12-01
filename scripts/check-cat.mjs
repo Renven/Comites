@@ -61,6 +61,18 @@ test('toe batches keep each paw joint, its fur attributes, and the original shad
   }
 });
 
+test('the chest ruff shares two material batches under the mane pivot', () => {
+  const cat = createCatAppearance(new THREE.Scene());
+  for (const {maneGroup} of Object.values(cat.rigs)) {
+    const [chest, ...ruff] = maneGroup.children;
+    assert.equal(chest.castShadow, true);
+    assert.equal(ruff.length, 2);
+    assert.ok(ruff.every(mesh => !mesh.castShadow));
+    assert.notEqual(ruff[0].material, ruff[1].material);
+    assert.equal(ruff.reduce((total, mesh) => total + mesh.geometry.index.count, 0), 8 * cat.shared.puffGeo.index.count);
+  }
+});
+
 test('both realistic and cute cat styles produce finite animated geometry and valid viewport bounds', () => {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-640, 640, 360, -360, 0.1, 4000);
