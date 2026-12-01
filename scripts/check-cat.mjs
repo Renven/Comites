@@ -316,6 +316,47 @@ test('stretch keeps the planted toes still through the tremble and eases back in
   }
 });
 
+test('the loaf settles with both front paws tucked and keeps breathing and slow blinking', () => {
+  const cat = createBothRigs();
+  const still = new THREE.Vector3();
+  const pose = {position: still, velocity: still, size: 0.5, heading: Math.PI, idle: true};
+  for (const style of ['realistic', 'cute']) {
+    cat.setStyle(style);
+    cat.sitBlend = 1;
+    cat.blinkTimer = 30;
+    cat.clock = 0;
+    cat.update(0, pose);
+    const {root, legs, cfg, bodyPivot, torsoMesh, chestCore, eyelids, pupilAxes} = cat.rigs[style];
+    const restingHeight = bodyPivot.position.y;
+    const restingPupil = pupilAxes.value.x;
+    const heights = [], lids = [];
+    cat.startAction('loaf');
+    for (let frame = 0; frame < 110; frame++) {
+      cat.update(1 / 24, pose);
+      if (cat.action?.phase !== 'hold') continue;
+      heights.push(bodyPivot.position.y);
+      lids.push(eyelids[0].rotation.x);
+      assert.ok(bodyPivot.position.y < restingHeight - 0.15);
+      assert.ok(pupilAxes.value.x < restingPupil);
+      for (const leg of legs.filter(leg => leg.front)) {
+        const sole = leg.pawPivot.localToWorld(new THREE.Vector3(0, -cfg.pawScale[1] * 0.65, 0));
+        assert.ok(Math.abs(sole.y) < 1e-7);
+        root.worldToLocal(sole);
+        assert.ok(Math.abs(sole.x) < cfg.frontHip[0] * 0.7);
+        assert.ok(sole.z > cfg.frontHip[2] - 6);
+      }
+    }
+    assert.ok(Math.max(...heights) - Math.min(...heights) > 0.2);
+    assert.ok(Math.max(...lids) - Math.min(...lids) > 1);
+    for (const mesh of [chestCore, torsoMesh]) {
+      const point = new THREE.Vector3();
+      for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+        assert.ok(mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld).y >= 0);
+      }
+    }
+  }
+});
+
 test('both realistic and cute cat styles produce finite animated geometry and valid viewport bounds', () => {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-640, 640, 360, -360, 0.1, 4000);

@@ -1168,27 +1168,29 @@ export class CatAppearance {
     const wantsSit = !moving && (idle || this.idleSeconds > 1.65);
     this.sitBlend = lerp(this.sitBlend, wantsSit ? 1 : 0, 1 - Math.exp(-stepDt * (wantsSit ? 2.4 : 9.0)));
     const stretch = this.action?.name === 'stretch' ? this.actionBlend : 0;
+    const loaf = this.action?.name === 'loaf' ? this.actionBlend : 0;
     const phase = this.action?.phase;
     const progress = this.action?.progress ?? 0;
     const arch = stretch > 0 && phase === 'exit' ? Math.sin(Math.PI * progress) ** 2 : 0;
     const tremble = stretch > 0 && phase === 'hold'
       ? Math.sin(progress * TAU * 4) * Math.sin(progress * Math.PI) : 0;
     const sitBlend = this.sitBlend * (1 - stretch);
-    rig.chestPivot.rotation.x = -0.16 * stretch + 0.12 * arch + 0.012 * tremble;
-    rig.pelvisPivot.rotation.x = 0.13 * stretch - 0.10 * arch;
+    rig.chestPivot.rotation.x = -0.16 * stretch + 0.12 * arch + 0.012 * tremble + 0.08 * loaf;
+    rig.pelvisPivot.rotation.x = 0.13 * stretch - 0.10 * arch - 0.08 * loaf;
     rig.torsoMesh.morphTargetInfluences[0] = stretch;
-    rig.torsoMesh.morphTargetInfluences[1] = arch;
-    rig.chestCore.scale.y = (cfg.isCute ? 20 : 18.5) * (1 - (cfg.isCute ? 0.23 : 0.04) * stretch);
+    rig.torsoMesh.morphTargetInfluences[1] = arch + 0.70 * loaf;
+    rig.chestCore.scale.y = (cfg.isCute ? 20 : 18.5) * (1 - (cfg.isCute ? 0.23 : 0.04) * stretch - 0.28 * loaf);
 
     // ── Body Bounce, Lean, Spine Flex & Breathing ──
     const breath = Math.sin(this.clock * 2.3) * 0.85;
     const walkBob = Math.abs(Math.sin(this.walkPhase)) * cfg.bounceAmp * this.speedBlend;
     const gallopArc = Math.sin(this.walkPhase) * 3.8 * this.sprintBlend;
     const sitDrop = sitBlend * cfg.sitDropY;
+    const bodyHeight = cfg.torsoY + walkBob + gallopArc + breath - sitDrop;
 
     rig.bodyPivot.position.set(
       (gesture.leanX || 0) * 0.45 * patrolWeight,
-      lerp(cfg.torsoY + walkBob + gallopArc + breath - sitDrop, cfg.torsoY * 0.88, stretch)
+      lerp(lerp(bodyHeight, cfg.torsoY * 0.88, stretch), cfg.torsoScale[1] * (cfg.isCute ? 0.92 : 0.96) + breath * 0.30, loaf)
         + (gesture.height || 0) * 0.8 * patrolWeight + arch * 2.5 + tremble * 0.35,
       (gesture.leanZ || 0) * 0.4 * patrolWeight,
     );
@@ -1200,7 +1202,7 @@ export class CatAppearance {
     const walkRoll = Math.sin(this.walkPhase) * 0.045 * this.speedBlend * (1 - this.sprintBlend * 0.6);
 
     rig.bodyPivot.rotation.set(
-      lerp(walkPitch + sitPitch + motionPitch, -0.25, stretch) + (gesture.bodyPitch || 0) * 0.65 * patrolWeight,
+      lerp(walkPitch + sitPitch + motionPitch, -0.25, stretch) * (1 - loaf) + (gesture.bodyPitch || 0) * 0.65 * patrolWeight,
       0,
       turnRoll + walkRoll + (gesture.bodyRoll || 0) * 0.5 * patrolWeight,
       'YXZ',
@@ -1215,17 +1217,17 @@ export class CatAppearance {
     const eyeYaw = clamp(this.gazeYaw - headYaw + idleScan, -0.12, 0.12);
     for (const eye of rig.eyeballs) eye.rotation.y = eyeYaw;
     const attention = Math.max(this.sprintBlend, Math.min(0.6, Math.abs(this.gazeYaw) * 0.8));
-    rig.pupilAxes.value.set(lerp(rig.restingPupil.x, cfg.isCute ? 0.54 : 0.46, attention),
-      lerp(rig.restingPupil.y, 0.55, attention));
+    rig.pupilAxes.value.set(lerp(rig.restingPupil.x, cfg.isCute ? 0.54 : 0.46, attention) * (1 - 0.18 * loaf),
+      lerp(rig.restingPupil.y, 0.55, attention) * (1 - 0.12 * loaf));
     const headPitch = clamp((gesture.headPitch || 0) * 1.15 * patrolWeight - sitPitch * 0.78 + Math.sin(this.clock * 1.4) * 0.025, -0.45, 0.42);
     const headRoll = clamp((gesture.headYaw || 0) * 0.28 * patrolWeight + Math.sin(this.clock * 0.9) * 0.03 * this.sitBlend, -0.22, 0.22);
     rig.headPivot.position.set(
       cfg.headOrigin[0],
-      cfg.headOrigin[1] + (gesture.headLift || 0) * 0.9 * patrolWeight + sitBlend * 4.5 - 5 * stretch,
+      cfg.headOrigin[1] + (gesture.headLift || 0) * 0.9 * patrolWeight + sitBlend * 4.5 - 5 * stretch - 3.6 * loaf,
       cfg.headOrigin[2] - cfg.frontHip[2] + sitBlend * 5.0,
     );
     rig.headPivot.rotation.set(headPitch, headYaw, headRoll, 'YXZ');
-    rig.headPivot.rotation.x += 0.06 * stretch;
+    rig.headPivot.rotation.x += 0.06 * stretch + 0.32 * loaf;
 
     // ── Natural Blinking & Slow Cat-Blink ──
     this.blinkTimer -= stepDt;
@@ -1242,6 +1244,10 @@ export class CatAppearance {
       } else {
         blinkClose = Math.sin(this.blinkProgress * Math.PI);
       }
+    }
+    if (loaf > 0) {
+      const slowBlink = phase === 'hold' ? Math.sin(Math.PI * smoothstep(0.30, 0.66, progress)) : 0;
+      blinkClose = Math.max(blinkClose, loaf * (0.38 + 0.48 * slowBlink));
     }
     const lidAngle = lerp(OPEN_LID_ANGLE, -1.04, blinkClose);
     for (const lid of rig.eyelids) lid.rotation.x = lidAngle;
@@ -1322,13 +1328,12 @@ export class CatAppearance {
       }
     }
 
-    if (stretch > 0) {
+    if (stretch + loaf > 0) {
       for (const leg of rig.legs) {
         const hip = leg.front ? cfg.frontHip : cfg.rearHip;
-        const rootTarget = this.ik.axis.set(
-          leg.side * hip[0], cfg.pawScale[1] * 0.65, hip[2] + (leg.front ? -cfg.legUpperLen * 1.27 : 3),
-        );
-        this.poseLeg(leg, rootTarget, stretch);
+        const x = leg.side * hip[0] * (loaf > 0 && leg.front ? 0.67 : 1);
+        const reach = !leg.front ? 3 : loaf > 0 ? -5 : -cfg.legUpperLen * 1.27;
+        this.poseLeg(leg, this.ik.axis.set(x, cfg.pawScale[1] * 0.65, hip[2] + reach), stretch + loaf);
       }
     }
 
