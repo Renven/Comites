@@ -144,8 +144,9 @@ function makeHeadAlbedoTexture(isCute) {
       const {nx, ny, nz} = sphereDirFromUV(u, v);
       const ax = Math.abs(nx);
 
-      const furGrain = valueNoise2(u * 160 + ny * 6, v * 40 + ax * 8) * 0.65
-        + valueNoise2(u * 320, v * 84) * 0.35;
+      const furGrain = isCute
+        ? valueNoise2(u * 160 + ny * 6, v * 40 + ax * 8) * 0.65 + valueNoise2(u * 320, v * 84) * 0.35
+        : valueNoise2(nx * 95 + nz * 21, ny * 20 + nz * 5) * 0.65 + valueNoise2(nx * 163, ny * 36 + nz * 14) * 0.35;
       const edgeJitter = (fbm2(nx * 14 + 5.1, ny * 14 - 3.3) - 0.5) * 0.065
         + (furGrain - 0.5) * 0.035;
 
@@ -155,13 +156,15 @@ function makeHeadAlbedoTexture(isCute) {
       if (ny > 0.06) {
         // Sharp crisp white peak rising between the eyes up to forehead center
         const t = clamp((0.52 - ny) / 0.46, 0, 1);
-        blazeHalfWidth = Math.pow(t, 1.55) * (isCute ? 0.25 : 0.22);
+        blazeHalfWidth = isCute ? Math.pow(t, 1.55) * 0.25 : Math.pow(t, 0.82) * 0.22;
       } else {
         // Flare gracefully below the eyes across nose bridge, whisker pads & cheeks
         const t = clamp((0.06 - ny) / 0.44, 0, 1);
         blazeHalfWidth = (isCute ? 0.25 : 0.22) + Math.pow(t, 0.72) * 0.68;
       }
-      const inBlaze = smoothstep(blazeHalfWidth + 0.048, blazeHalfWidth - 0.040, ax + edgeJitter) * frontFactor;
+      const blazeAxis = isCute ? ax : Math.abs(nx - 0.042 * smoothstep(0.12, 0.48, ny));
+      const blazeTip = isCute ? 1 : smoothstep(0.54, 0.43, ny + edgeJitter * 0.8);
+      const inBlaze = smoothstep(blazeHalfWidth + 0.048, blazeHalfWidth - 0.040, blazeAxis + edgeJitter) * frontFactor * blazeTip;
       const inThroat = smoothstep(-0.24, -0.48, ny + edgeJitter * 0.6) * smoothstep(0.55, -0.05, nz);
       const whiteMask = clamp(Math.max(inBlaze, inThroat), 0, 1);
 
@@ -176,6 +179,16 @@ function makeHeadAlbedoTexture(isCute) {
       tr = lerp(tr, 13, darkCap);
       tg = lerp(tg, 11, darkCap);
       tb = lerp(tb, 10, darkCap);
+      if (!isCute) {
+        const band = ax - ny * 0.16 - (furGrain - 0.5) * 0.035;
+        const innerBrow = Math.exp(-Math.pow((band - 0.085) * 21, 2));
+        const outerBrow = Math.exp(-Math.pow((band - 0.235) * 15, 2));
+        const stripes = Math.max(innerBrow, outerBrow);
+        const browMask = frontFactor * smoothstep(0.23, 0.43, ny) * smoothstep(0.85, 0.64, ny) * smoothstep(0.53, 0.36, ax);
+        tr = lerp(tr, lerp(112, 14, stripes), browMask * 0.76);
+        tg = lerp(tg, lerp(94, 12, stripes), browMask * 0.76);
+        tb = lerp(tb, lerp(70, 10, stripes), browMask * 0.76);
+      }
 
       // Soft warm cream-tan eyebrow highlight right above each eye (photo 160539)
       const brow = Math.exp(-(Math.pow((ax - 0.32) * 7.5, 2) + Math.pow((ny - 0.29) * 10, 2))) * frontFactor;
@@ -193,6 +206,13 @@ function makeHeadAlbedoTexture(isCute) {
         r = lerp(r, 248, blush * 0.22);
         g = lerp(g, 178, blush * 0.22);
         b = lerp(b, 186, blush * 0.22);
+      } else {
+        const underChin = smoothstep(-0.36, -0.76, ny) * smoothstep(0.52, -0.18, nz);
+        const earRoot = Math.exp(-Math.pow((ax - 0.53) * 8, 2) - Math.pow((ny - 0.71) * 9, 2) - Math.pow(nz * 3.0, 2));
+        const contact = 1 - underChin * 0.09 - earRoot * 0.13;
+        r *= contact;
+        g *= contact;
+        b *= contact;
       }
 
       const p = (iy * w + ix) * 4;
@@ -217,8 +237,8 @@ function makeTorsoAlbedoTexture() {
       const {nx, ny, nz} = sphereDirFromUV(u, v);
       const ax = Math.abs(nx);
 
-      const furGrain = valueNoise2(u * 145 + nz * 7, v * 42 + ax * 6) * 0.65
-        + valueNoise2(u * 290, v * 86) * 0.35;
+      const furGrain = valueNoise2(nx * 75 + ny * 46, nz * 23 + ny * 3) * 0.65
+        + valueNoise2(nx * 152 - ny * 39, nz * 46) * 0.35;
       const edgeJitter = (fbm2(nx * 9.0 + 2.3, nz * 9.0 - 4.7) - 0.5) * 0.14
         + (furGrain - 0.5) * 0.05;
 
@@ -235,11 +255,12 @@ function makeTorsoAlbedoTexture() {
       const warmEdge = smoothstep(0.28, 0.80, ax) * smoothstep(-0.15, 0.55, ny);
       const [tr, tg, tb] = sampleTabbyColor(nx, ny, nz, furGrain, warmEdge * 0.90);
       const [wr, wg, wb] = sampleWhiteFur(ny, furGrain);
+      const contact = 1 - smoothstep(-0.35, -0.93, ny) * 0.10;
 
       const p = (iy * w + ix) * 4;
-      data[p] = clamp(Math.round(lerp(tr, wr, whiteMask)), 0, 255);
-      data[p + 1] = clamp(Math.round(lerp(tg, wg, whiteMask)), 0, 255);
-      data[p + 2] = clamp(Math.round(lerp(tb, wb, whiteMask)), 0, 255);
+      data[p] = clamp(Math.round(lerp(tr, wr, whiteMask) * contact), 0, 255);
+      data[p + 1] = clamp(Math.round(lerp(tg, wg, whiteMask) * contact), 0, 255);
+      data[p + 2] = clamp(Math.round(lerp(tb, wb, whiteMask) * contact), 0, 255);
       data[p + 3] = 255;
     }
   }
