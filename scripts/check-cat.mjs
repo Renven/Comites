@@ -73,6 +73,20 @@ test('the chest ruff shares two material batches under the mane pivot', () => {
   }
 });
 
+test('the flank fur has one static batch per side of the body', () => {
+  const cat = createCatAppearance(new THREE.Scene());
+  const flankIndices = 2 * cat.shared.sphereGeo.index.count;
+  for (const {bodyPivot} of Object.values(cat.rigs)) {
+    const batches = bodyPivot.children.filter(mesh => mesh.geometry?.index?.count === flankIndices);
+    assert.equal(batches.length, 2);
+    for (const [i, mesh] of batches.entries()) {
+      assert.equal(mesh.castShadow, false);
+      mesh.geometry.computeBoundingBox();
+      assert.ok(i === 0 ? mesh.geometry.boundingBox.max.x < 0 : mesh.geometry.boundingBox.min.x > 0);
+    }
+  }
+});
+
 test('both realistic and cute cat styles produce finite animated geometry and valid viewport bounds', () => {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-640, 640, 360, -360, 0.1, 4000);

@@ -730,12 +730,11 @@ function createCatRig(styleName, shared) {
 
   // Soft plush white lower-flank cloud skirt so the cat looks genuinely fluffy from overhead (photo 160533!)
   for (const side of [-1, 1]) {
-    const flankCloud1 = addMesh(bodyPivot, shared.sphereGeo, whiteFurMat, false);
-    flankCloud1.position.set(side * (cfg.torsoScale[0] * 0.74), -7, -4);
-    flankCloud1.scale.set(11.5, 10.5, 18.0);
-    const flankCloud2 = addMesh(bodyPivot, shared.sphereGeo, whiteFurMat, false);
-    flankCloud2.position.set(side * (cfg.torsoScale[0] * 0.72), -6, 18);
-    flankCloud2.scale.set(12.5, 11.5, 16.5);
+    const flankTransforms = [
+      new THREE.Matrix4().makeScale(11.5, 10.5, 18.0).setPosition(side * (cfg.torsoScale[0] * 0.74), -7, -4),
+      new THREE.Matrix4().makeScale(12.5, 11.5, 16.5).setPosition(side * (cfg.torsoScale[0] * 0.72), -6, 18),
+    ];
+    addMesh(bodyPivot, mergeGeometryCopies(shared.sphereGeo, flankTransforms, true), whiteFurMat, false);
   }
 
   // Delicate silky hair wisps along torso, mane & flanks (soft translucent longhair halo!)
