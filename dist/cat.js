@@ -9,6 +9,7 @@ const smoothstep = (a, b, x) => {
 };
 const TAU = Math.PI * 2;
 const UP = V(0, 1, 0);
+const OPEN_LID_ANGLE = 1.68;
 
 function randomSource(seed) {
   return () => {
@@ -925,14 +926,14 @@ function createCatRig(styleName, shared) {
   nPos.needsUpdate = true;
   noseGeo.computeVertexNormals();
   const nose = addMesh(muzzleGroup, noseGeo, noseMat, false);
-  nose.position.set(0, 0.9, -cfg.muzzleScale[2] * (cfg.isCute ? 0.44 : 0.70));
+  nose.position.set(0, 0.9, -cfg.muzzleScale[2] * (cfg.isCute ? 0.78 : 0.70));
   nose.scale.set(cfg.isCute ? 2.75 : 2.45, cfg.isCute ? 2.1 : 1.9, 2.1);
 
   const philtrum = addMesh(muzzleGroup, shared.cylGeo, noseLineMat, false);
-  philtrum.position.set(0, -1.1, -cfg.muzzleScale[2] * (cfg.isCute ? 0.40 : 0.58));
+  philtrum.position.set(0, -1.1, -cfg.muzzleScale[2] * (cfg.isCute ? 0.67 : 0.58));
   philtrum.scale.set(0.28, 1.8, 0.28);
 
-  // Fine snowy-white whiskers (6 per side + 2 eyebrow whiskers per side)
+  // Fine snowy-white muzzle whiskers.
   for (const side of [-1, 1]) {
     const muzzleWhiskers = [];
     for (let i = 0; i < 6; i++) {
@@ -944,14 +945,6 @@ function createCatRig(styleName, shared) {
       muzzleWhiskers.push({start, direction: dir, radius: 0.18, length: len});
     }
     addMesh(muzzleGroup, makeWhiskerGeometry(shared.cylGeo, muzzleWhiskers), whiskerMat, false);
-    const browWhiskers = [];
-    for (let i = 0; i < 2; i++) {
-      const len = 10.5 + i * 2.5;
-      const start = V(side * (cfg.eyePos[0] * 0.85), cfg.eyePos[1] + cfg.eyeRadius * 1.02, cfg.eyePos[2] + 1.5);
-      const dir = V(side * 0.55, 0.72 + i * 0.12, -0.35).normalize();
-      browWhiskers.push({start, direction: dir, radius: 0.15, length: len});
-    }
-    addMesh(headPivot, makeWhiskerGeometry(shared.cylGeo, browWhiskers), whiskerMat, false);
   }
 
   // ── Expressive Luminous Olive-Green Eyes with Sleek Eyeliner & Blinking Eyelids ──
@@ -981,11 +974,11 @@ function createCatRig(styleName, shared) {
     eyeball.scale.set(cfg.eyeRadius, cfg.eyeRadius * cfg.eyeScaleY, cfg.eyeRadius * 0.68);
     eyeballs.push(eyeball);
 
-    // Upper furry eyelid for natural blinks (+0.62 open tucked cleanly above brow, -1.48 closed)
-    const lidGeo = new THREE.SphereGeometry(cfg.eyeRadius * 1.06, 16, 10, 0, TAU, 0, Math.PI * 0.54);
+    // The lid rests behind the front of the eye and sweeps down during a blink.
+    const lidGeo = new THREE.SphereGeometry(cfg.eyeRadius * 1.09, 16, 10, 0, TAU, 0, Math.PI * 0.64);
     const lid = addMesh(eyeGroup, lidGeo, darkTabbyMat, false);
     lid.scale.set(1.04, cfg.eyeScaleY * 1.03, 0.78);
-    lid.rotation.x = 0.62;
+    lid.rotation.x = OPEN_LID_ANGLE;
     eyelids.push(lid);
   }
 
@@ -1353,7 +1346,7 @@ export class CatAppearance {
         blinkClose = Math.sin(this.blinkProgress * Math.PI);
       }
     }
-    const lidAngle = lerp(0.62, -1.48, clamp(blinkClose + this.sitBlend * 0.06, 0, 1));
+    const lidAngle = lerp(OPEN_LID_ANGLE, -1.04, blinkClose);
     for (const lid of rig.eyelids) lid.rotation.x = lidAngle;
 
     // ── Articulated Ear Twitches & Sprint Pin-Back ──

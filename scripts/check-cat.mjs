@@ -84,7 +84,7 @@ test('pupils dilate during a sprint and relax after it ends', () => {
   }
 });
 
-test('whiskers are batched per side under their original head or muzzle joint', () => {
+test('muzzle whiskers are batched once per side', () => {
   const cat = createBothRigs();
   const color = new THREE.Color('#fbf9f5');
   for (const {headPivot} of Object.values(cat.rigs)) {
@@ -101,9 +101,8 @@ test('whiskers are batched per side under their original head or muzzle joint', 
       groups.set(object.parent, group);
     });
     const cylinderIndices = cat.shared.cylGeo.index.count;
-    assert.equal(groups.size, 2);
-    assert.deepEqual(groups.get(headPivot), [[-1, 2 * cylinderIndices], [1, 2 * cylinderIndices]]);
-    const muzzle = [...groups.keys()].find(group => group !== headPivot);
+    assert.equal(groups.size, 1);
+    const [muzzle] = groups.keys();
     assert.equal(muzzle.parent, headPivot);
     assert.deepEqual(groups.get(muzzle), [[-1, 6 * cylinderIndices], [1, 6 * cylinderIndices]]);
   }
