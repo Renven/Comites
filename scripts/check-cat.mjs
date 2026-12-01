@@ -150,16 +150,16 @@ test('the chest ruff shares two material batches under the mane pivot', () => {
   }
 });
 
-test('the flank fur has one static batch per side of the body', () => {
+test('cheek and flank fur are integrated into the head and torso surfaces', () => {
   const cat = createBothRigs();
-  const flankIndices = 2 * cat.shared.sphereGeo.index.count;
-  for (const {bodyPivot} of Object.values(cat.rigs)) {
-    const batches = bodyPivot.children.filter(mesh => mesh.geometry?.index?.count === flankIndices);
-    assert.equal(batches.length, 2);
-    for (const [i, mesh] of batches.entries()) {
-      assert.equal(mesh.castShadow, false);
-      mesh.geometry.computeBoundingBox();
-      assert.ok(i === 0 ? mesh.geometry.boundingBox.max.x < 0 : mesh.geometry.boundingBox.min.x > 0);
+  for (const {headPivot, bodyPivot, maneGroup} of Object.values(cat.rigs)) {
+    const chestMaterial = maneGroup.children[0].material;
+    assert.equal(headPivot.children.filter(mesh => mesh.material === chestMaterial).length, 0);
+    assert.equal(bodyPivot.children.filter(mesh => mesh.material === chestMaterial).length, 1);
+    for (const pivot of [headPivot, bodyPivot]) {
+      const mappedMeshes = pivot.children.filter(mesh => mesh.material?.map);
+      assert.equal(mappedMeshes.length, 1);
+      assert.equal(mappedMeshes[0].castShadow, true);
     }
   }
 });

@@ -760,11 +760,13 @@ function createCatRig(styleName, shared) {
     const chestFull = smoothstep(0.1, -0.8, z) * (cfg.isCute ? 0.12 : 0.08);
     const rumpFull = smoothstep(0.0, 0.85, z) * (cfg.isCute ? 0.15 : 0.11);
     const waist = 1 - Math.exp(-Math.pow((z + 0.05) * 2.4, 2)) * (cfg.isCute ? 0.02 : 0.06);
+    const flank = smoothstep(0.35, 0.88, Math.abs(x)) * smoothstep(0.15, -0.30, y)
+      * smoothstep(-0.76, -0.16, z) * smoothstep(0.94, 0.44, z);
     const flatBelly = y < 0 ? 0.90 : 1.0;
     const spineArch = Math.max(0, y) * Math.exp(-Math.pow((z - 0.12) * 2.0, 2)) * 0.05;
     return [
-      x * (1 + chestFull + rumpFull) * waist,
-      y * flatBelly + spineArch,
+      x * (1 + chestFull + rumpFull + flank * 0.20) * waist,
+      y * flatBelly + spineArch - flank * 0.06,
       z,
     ];
   });
@@ -805,15 +807,6 @@ function createCatRig(styleName, shared) {
   }
   const chestClumpMat = new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.95, envMapIntensity: 0});
   addMesh(maneGroup, makeChestClumpGeometry(chestCore, cfg.isCute ? 0.85 : 1), chestClumpMat, false);
-
-  // Soft plush white lower-flank cloud skirt so the cat looks genuinely fluffy from overhead (photo 160533!)
-  for (const side of [-1, 1]) {
-    const flankTransforms = [
-      new THREE.Matrix4().makeScale(11.5, 10.5, 18.0).setPosition(side * (cfg.torsoScale[0] * 0.74), -7, -4),
-      new THREE.Matrix4().makeScale(12.5, 11.5, 16.5).setPosition(side * (cfg.torsoScale[0] * 0.72), -6, 18),
-    ];
-    addMesh(bodyPivot, mergeGeometryCopies(shared.sphereGeo, flankTransforms, true), whiteFurMat, false);
-  }
 
   // Start each style at its original back and flank wisp seed after the removed chest wisps.
   addSilkyFurWisps(bodyPivot, [
@@ -858,31 +851,19 @@ function createCatRig(styleName, shared) {
   // Sculpted feline skull (wider fluffy cheeks, gentle brow, tapered muzzle)
   const headGeo = makeDeformedSphere(52, 38, (x, y, z) => {
     const cheeks = smoothstep(0.32, -0.35, y) * smoothstep(0.35, -0.60, z) * (cfg.isCute ? 0.16 : 0.12);
+    const lowerCheek = smoothstep(0.04, -0.42, y) * smoothstep(-0.86, -0.45, y)
+      * smoothstep(0.38, 0.88, Math.abs(x)) * smoothstep(0.58, -0.05, z);
     const crownTaper = smoothstep(0.25, 0.95, y) * (cfg.isCute ? 0.04 : 0.08);
     const snoutPush = smoothstep(-0.28, -0.95, z) * smoothstep(0.32, -0.36, y) * (cfg.isCute ? 0.05 : 0.12);
     return [
-      x * (1 + cheeks - crownTaper),
-      y * (y < 0 ? 0.92 : 1.0),
+      x * (1 + cheeks + lowerCheek * 0.20 - crownTaper),
+      y * (y < 0 ? 0.92 : 1.0) - lowerCheek * 0.07,
       z * (1 + snoutPush),
     ];
   });
   const headMesh = addMesh(headPivot, headGeo, headMat);
   headMesh.scale.set(...cfg.headScale);
 
-  // Soft rounded plush cheek ruffs framing the face (NO sharp cones!)
-  for (const side of [-1, 1]) {
-    const cheekFluff = addMesh(headPivot, shared.sphereGeo, whiteFurMat, false);
-    cheekFluff.position.set(
-      side * cfg.headScale[0] * 0.78,
-      -cfg.headScale[1] * 0.30,
-      -cfg.headScale[2] * 0.08,
-    );
-    cheekFluff.scale.set(
-      cfg.isCute ? 10.5 : 8.5,
-      cfg.isCute ? 8.8 : 7.4,
-      cfg.isCute ? 9.2 : 8.0,
-    );
-  }
   addSilkyFurWisps(headPivot, [
     {
       count: 110,
