@@ -5,6 +5,13 @@ import {createCatAppearance} from '../dist/cat.js';
 import {createContentBounds} from '../dist/desktop-viewport.js';
 import {desktopStrings} from '../dist/desktop-i18n.js';
 
+function createBothRigs() {
+  const cat = createCatAppearance(new THREE.Scene());
+  cat.setActive(true);
+  cat.setStyle('cute');
+  return cat;
+}
+
 test('pet selector labels are localized in English and Chinese', () => {
   const en = desktopStrings('en');
   const zh = desktopStrings('zh-CN');
@@ -14,8 +21,33 @@ test('pet selector labels are localized in English and Chinese', () => {
   }
 });
 
-test('whiskers are batched per side under their original head or muzzle joint', () => {
+test('first activation creates only the selected cat rig and later switches reuse it', () => {
   const cat = createCatAppearance(new THREE.Scene());
+  cat.setStyle('cute');
+  assert.deepEqual(Object.keys(cat.rigs), []);
+  cat.setActive(true);
+  assert.deepEqual(Object.keys(cat.rigs), ['cute']);
+  const cute = cat.rigs.cute;
+  assert.equal(cute.root.visible, true);
+
+  cat.setActive(false);
+  cat.setStyle('realistic');
+  assert.deepEqual(Object.keys(cat.rigs), ['cute']);
+  assert.equal(cute.root.visible, false);
+  cat.setActive(true);
+  const realistic = cat.rigs.realistic;
+  assert.equal(realistic.root.visible, true);
+
+  cat.setStyle('cute');
+  assert.equal(cat.rigs.cute, cute);
+  assert.equal(realistic.root.visible, false);
+  cat.setStyle('realistic');
+  assert.equal(cat.rigs.realistic, realistic);
+  assert.equal(cat.root.children.length, 2);
+});
+
+test('whiskers are batched per side under their original head or muzzle joint', () => {
+  const cat = createBothRigs();
   const color = new THREE.Color('#fbf9f5');
   for (const {headPivot} of Object.values(cat.rigs)) {
     const groups = new Map();
@@ -40,7 +72,7 @@ test('whiskers are batched per side under their original head or muzzle joint', 
 });
 
 test('toe batches keep each paw joint, its fur attributes, and the original shadow caster', () => {
-  const cat = createCatAppearance(new THREE.Scene());
+  const cat = createBothRigs();
   for (const {legs} of Object.values(cat.rigs)) {
     const toeGeometries = new Set();
     for (const {pawPivot} of legs) {
@@ -62,7 +94,7 @@ test('toe batches keep each paw joint, its fur attributes, and the original shad
 });
 
 test('the chest ruff shares two material batches under the mane pivot', () => {
-  const cat = createCatAppearance(new THREE.Scene());
+  const cat = createBothRigs();
   for (const {maneGroup} of Object.values(cat.rigs)) {
     const [chest, ...ruff] = maneGroup.children;
     assert.equal(chest.castShadow, true);
@@ -74,7 +106,7 @@ test('the chest ruff shares two material batches under the mane pivot', () => {
 });
 
 test('the flank fur has one static batch per side of the body', () => {
-  const cat = createCatAppearance(new THREE.Scene());
+  const cat = createBothRigs();
   const flankIndices = 2 * cat.shared.sphereGeo.index.count;
   for (const {bodyPivot} of Object.values(cat.rigs)) {
     const batches = bodyPivot.children.filter(mesh => mesh.geometry?.index?.count === flankIndices);
@@ -88,7 +120,7 @@ test('the flank fur has one static batch per side of the body', () => {
 });
 
 test('the tail tip batches its white fur without joining animated segments', () => {
-  const cat = createCatAppearance(new THREE.Scene());
+  const cat = createBothRigs();
   const batchIndices = 2 * cat.shared.sphereGeo.index.count;
   for (const {tailSegments} of Object.values(cat.rigs)) {
     for (const [i, segment] of tailSegments.entries()) {
@@ -120,7 +152,7 @@ test('both realistic and cute cat styles produce finite animated geometry and va
     cat.setActive(true);
     assert.equal(cat.root.visible, true);
     assert.equal(cat.rigs[style].root.visible, true);
-    assert.equal(cat.rigs[style === 'cute' ? 'realistic' : 'cute'].root.visible, false);
+    assert.equal(cat.rigs[style === 'cute' ? 'realistic' : 'cute']?.root.visible ?? false, false);
 
     // Walking frames
     for (let i = 0; i < 20; i++) {

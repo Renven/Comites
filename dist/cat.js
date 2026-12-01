@@ -573,7 +573,7 @@ function createCatRig(styleName, shared) {
   // Soft velvety matte fur materials calibrated for bright studio lighting
   const furDetail = shared.furDetail;
   const headMat = new THREE.MeshPhysicalMaterial({
-    map: cfg.isCute ? shared.headMapCute : shared.headMapRealistic,
+    map: makeHeadAlbedoTexture(cfg.isCute),
     normalMap: furDetail.normalMap,
     normalScale: new THREE.Vector2(0.24, 0.20),
     roughnessMap: furDetail.roughnessMap,
@@ -658,7 +658,7 @@ function createCatRig(styleName, shared) {
     color: '#12100e',
     roughness: 0.55,
   });
-  const eyeTex = cfg.isCute ? shared.eyeMapCute : shared.eyeMapRealistic;
+  const eyeTex = makeCatEyeTexture(cfg.isCute);
   const eyeMat = new THREE.MeshPhysicalMaterial({
     map: eyeTex,
     emissiveMap: eyeTex,
@@ -1139,19 +1139,10 @@ export class CatAppearance {
       cylGeo: new THREE.CylinderGeometry(1, 1, 1, 8),
       puffGeo: makePlushPuffGeometry(),
       furDetail: makeFurDetailMaps(),
-      headMapRealistic: makeHeadAlbedoTexture(false),
-      headMapCute: makeHeadAlbedoTexture(true),
       torsoMap: makeTorsoAlbedoTexture(),
-      eyeMapRealistic: makeCatEyeTexture(false),
-      eyeMapCute: makeCatEyeTexture(true),
     };
 
-    this.rigs = {
-      realistic: createCatRig('realistic', this.shared),
-      cute: createCatRig('cute', this.shared),
-    };
-    this.root.add(this.rigs.realistic.root);
-    this.root.add(this.rigs.cute.root);
+    this.rigs = {};
 
     this.style = 'realistic';
     this.active = false;
@@ -1184,9 +1175,15 @@ export class CatAppearance {
   }
 
   syncVisibility() {
+    if (this.active && !this.rigs[this.style]) {
+      const rig = createCatRig(this.style, this.shared);
+      this.rigs[this.style] = rig;
+      this.root.add(rig.root);
+    }
     this.root.visible = this.active;
-    this.rigs.realistic.root.visible = this.active && this.style === 'realistic';
-    this.rigs.cute.root.visible = this.active && this.style === 'cute';
+    for (const [style, rig] of Object.entries(this.rigs)) {
+      rig.root.visible = this.active && this.style === style;
+    }
   }
 
   update(dt, {position, velocity, heading, angularVelocity = 0, size, speed = 1.25, sprinting = false, gesture = {}, motionPose = {}, idle = false, deferMatrixWorld = false}) {
