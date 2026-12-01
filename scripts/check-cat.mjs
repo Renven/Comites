@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/assets/three.module.js';
-import {createCatAppearance} from '../dist/cat.js';
+import {createCatAppearance, solveTwoBoneIK} from '../dist/cat.js';
 import {createContentBounds} from '../dist/desktop-viewport.js';
 import {desktopStrings} from '../dist/desktop-i18n.js';
 
@@ -147,11 +147,11 @@ test('the ruff has one opaque shadow-casting surface', () => {
 
 test('cheek and flank fur are integrated into the head and torso surfaces', () => {
   const cat = createBothRigs();
-  for (const {headPivot, bodyPivot, maneGroup} of Object.values(cat.rigs)) {
+  for (const {headPivot, bodyPivot, chestPivot, maneGroup} of Object.values(cat.rigs)) {
     const white = maneGroup.children[0].material.color;
     const usesWhiteFur = mesh => mesh.material?.map?.image.width === 1 && mesh.material.color.equals(white);
     assert.equal(headPivot.children.filter(usesWhiteFur).length, 0);
-    assert.equal(bodyPivot.children.filter(usesWhiteFur).length, 1);
+    assert.equal(chestPivot.children.filter(usesWhiteFur).length, 1);
     for (const pivot of [headPivot, bodyPivot]) {
       const mappedMeshes = pivot.children.filter(mesh => mesh.material?.map?.image.width > 1);
       assert.equal(mappedMeshes.length, 1);
@@ -180,6 +180,64 @@ test('an opaque painted tail surface follows the original chain of joints', () =
     cat.root.updateMatrixWorld(true);
     assert.ok(rest.distanceTo(tailMesh.getVertexPosition(vertex, new THREE.Vector3())) > 1);
   }
+});
+
+test('cat actions advance exclusively in fixed steps and give patrol control back', () => {
+  const trace = (style, name) => {
+    const cat = createBothRigs();
+    cat.setStyle(style);
+    const still = new THREE.Vector3();
+    const input = {position: still, velocity: still, heading: 0.7, size: 0.5, idle: true,
+      gesture: Object.freeze({bodyYaw: 0.2, height: 7, headYaw: 0.45, leanZ: -7})};
+    const rig = cat.rigs[style];
+    assert.equal(rig.headPivot.parent, rig.chestPivot);
+    assert.equal(rig.tailSegments[0].parent, rig.pelvisPivot);
+    assert.equal(cat.startAction('invalid'), false);
+    assert.equal(cat.startAction(name), true);
+    assert.equal(cat.startAction(name), false);
+    cat.update(0, input);
+    assert.equal(cat.action.elapsed, 0);
+    const samples = [];
+    for (let i = 0; cat.action && i < 200; i++) {
+      cat.update(1 / 24, input);
+      if (cat.action?.phase === 'hold') {
+        assert.equal(cat.actionBlend, 1);
+        assert.equal(cat.root.rotation.y, input.heading);
+        assert.ok(Math.abs(rig.bodyPivot.position.z) < 1e-9);
+      }
+      samples.push([cat.action?.phase, cat.actionBlend, rig.headPivot.rotation.y]);
+    }
+    assert.deepEqual([...new Set(samples.map(sample => sample[0]))], ['enter', 'hold', 'exit', undefined]);
+    assert.ok(samples.every(([, blend, yaw]) => blend >= 0 && blend <= 1 && Number.isFinite(yaw)));
+    assert.ok(Math.abs(cat.root.rotation.y - 0.84) < 1e-9);
+    assert.equal(cat.startAction(name), true);
+    cat.cancelAction();
+    assert.equal(cat.action, null);
+    assert.equal(cat.actionBlend, 0);
+    return samples;
+  };
+  for (const style of ['realistic', 'cute']) {
+    for (const action of ['stretch', 'loaf', 'lick']) {
+      assert.deepEqual(trace(style, action), trace(style, action));
+    }
+  }
+});
+
+test('analytical two-bone IK preserves length for reachable, clamped and degenerate targets', () => {
+  const origin = new THREE.Vector3(1, 2, 3);
+  const pole = new THREE.Vector3(0, -1, 0);
+  const knee = new THREE.Vector3();
+  const end = new THREE.Vector3();
+  const close = (value, expected) => assert.ok(Math.abs(value - expected) < 0.0001, `${value} vs ${expected}`);
+  for (const [target, reach] of [[new THREE.Vector3(1, -2, 3), 4], [new THREE.Vector3(9, 6, 7), 5], [origin, 1]]) {
+    solveTwoBoneIK(origin, target, pole, 3, 2, knee, end);
+    close(origin.distanceTo(end), reach);
+    close(origin.distanceTo(knee), 3);
+    close(knee.distanceTo(end), 2);
+  }
+  solveTwoBoneIK(origin, new THREE.Vector3(3, 2, 3), pole, 3, 2, knee, end);
+  close(end.distanceTo(new THREE.Vector3(3, 2, 3)), 0);
+  assert.ok(knee.y < origin.y);
 });
 
 test('both realistic and cute cat styles produce finite animated geometry and valid viewport bounds', () => {
