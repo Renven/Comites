@@ -240,6 +240,40 @@ test('analytical two-bone IK preserves length for reachable, clamped and degener
   assert.ok(knee.y < origin.y);
 });
 
+test('both cats lower the chest and extend the front paws with all four paws grounded at the stretch peak', () => {
+  const cat = createBothRigs();
+  const position = new THREE.Vector3(30, 0, 30);
+  const pose = {position, velocity: new THREE.Vector3(), size: 0.5, heading: Math.PI * 0.75, idle: true};
+  for (const style of ['realistic', 'cute']) {
+    cat.setStyle(style);
+    cat.sitBlend = 1;
+    cat.update(0, pose);
+    const {root, legs, cfg, chestPivot, pelvisPivot, torsoMesh, chestCore} = cat.rigs[style];
+    assert.equal(cat.startAction('stretch'), true);
+    for (let i = 0; i < 26; i++) cat.update(1 / 24, pose);
+    assert.equal(cat.action.phase, 'hold');
+    assert.equal(torsoMesh.morphTargetInfluences[0], 1);
+    const chest = chestPivot.getWorldPosition(new THREE.Vector3());
+    const pelvis = pelvisPivot.getWorldPosition(new THREE.Vector3());
+    assert.ok(pelvis.y - chest.y > 4);
+    for (const mesh of [chestCore, torsoMesh]) {
+      const point = new THREE.Vector3();
+      for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+        assert.ok(mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld).y >= 0, `${style} reaches below the floor`);
+      }
+    }
+    for (const leg of legs) {
+      const point = leg.pawPivot.localToWorld(new THREE.Vector3(0, -cfg.pawScale[1] * 0.65, 0));
+      assert.ok(Math.abs(point.y) < 1e-7, `${style} ${leg.name} ${point.y}`);
+      root.worldToLocal(point);
+      if (leg.front) assert.ok(point.z < cfg.frontHip[2] - cfg.legUpperLen * 1.25);
+    }
+    cat.cancelAction();
+    cat.update(0, pose);
+    assert.equal(torsoMesh.morphTargetInfluences[0], 0);
+  }
+});
+
 test('both realistic and cute cat styles produce finite animated geometry and valid viewport bounds', () => {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-640, 640, 360, -360, 0.1, 4000);
