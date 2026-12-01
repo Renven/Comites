@@ -133,7 +133,7 @@ test('toe batches keep each paw joint, its fur attributes, and the original shad
 
 test('the chest ruff shares two material batches under the mane pivot', () => {
   const cat = createBothRigs();
-  for (const [style, {maneGroup}] of Object.entries(cat.rigs)) {
+  for (const {maneGroup} of Object.values(cat.rigs)) {
     const [chest, ...fur] = maneGroup.children;
     const ruff = fur.filter(mesh => !mesh.material.vertexColors);
     assert.equal(chest.castShadow, true);
@@ -141,15 +141,13 @@ test('the chest ruff shares two material batches under the mane pivot', () => {
     assert.ok(ruff.every(mesh => !mesh.castShadow));
     assert.notEqual(ruff[0].material, ruff[1].material);
     assert.equal(ruff.reduce((total, mesh) => total + mesh.geometry.index.count, 0), 8 * cat.shared.puffGeo.index.count);
-    const clumps = fur.filter(mesh => mesh.material.vertexColors);
-    assert.equal(clumps.length, style === 'realistic' ? 1 : 0);
-    for (const mesh of clumps) {
-      assert.equal(mesh.material.transparent, false);
-      assert.equal(mesh.material.depthWrite, true);
-      assert.equal(mesh.castShadow, false);
-      assert.equal(mesh.receiveShadow, true);
-      assert.equal(mesh.geometry.index.count, 16 * 6 * 3);
-    }
+    const [clumps] = fur.filter(mesh => mesh.material.vertexColors);
+    assert.equal(fur.length, 3);
+    assert.equal(clumps.material.transparent, false);
+    assert.equal(clumps.material.depthWrite, true);
+    assert.equal(clumps.castShadow, false);
+    assert.equal(clumps.receiveShadow, true);
+    assert.equal(clumps.geometry.index.count, 16 * 6 * 3);
   }
 });
 
