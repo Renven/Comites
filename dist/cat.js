@@ -558,6 +558,18 @@ function mergeGeometryCopies(geometry, transforms, keepSurface = false) {
   return batch;
 }
 
+function softenRuffNormals(geometry, chest) {
+  const {position, normal} = geometry.attributes;
+  const local = V(), envelope = V();
+  const {x, y, z} = chest.position;
+  const sx = chest.scale.x ** 2, sy = chest.scale.y ** 2, sz = chest.scale.z ** 2;
+  for (let i = 0; i < normal.count; i++) {
+    envelope.set((position.getX(i) - x) / sx, (position.getY(i) - y) / sy, (position.getZ(i) - z) / sz).normalize();
+    local.fromBufferAttribute(normal, i).lerp(envelope, 0.72).normalize();
+    normal.setXYZ(i, local.x, local.y, local.z);
+  }
+}
+
 function makeWhiskerGeometry(cylinder, whiskers) {
   const center = V(), scale = V();
   const rotation = new THREE.Quaternion();
@@ -750,8 +762,11 @@ function createCatRig(styleName, shared) {
     const batch = i % 3 === 0 ? creamPuffs : whitePuffs;
     batch.push(new THREE.Matrix4().compose(V(px, py, pz), rotation, V(sx * puffScale, sy * puffScale, sz * puffScale)));
   }
-  addMesh(maneGroup, mergeGeometryCopies(shared.puffGeo, creamPuffs, true), creamFurMat, false);
-  addMesh(maneGroup, mergeGeometryCopies(shared.puffGeo, whitePuffs, true), whiteFurMat, false);
+  for (const [puffs, material] of [[creamPuffs, creamFurMat], [whitePuffs, whiteFurMat]]) {
+    const geometry = mergeGeometryCopies(shared.puffGeo, puffs, true);
+    if (!cfg.isCute) softenRuffNormals(geometry, chestCore);
+    addMesh(maneGroup, geometry, material, false);
+  }
 
   // Soft plush white lower-flank cloud skirt so the cat looks genuinely fluffy from overhead (photo 160533!)
   for (const side of [-1, 1]) {
