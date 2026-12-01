@@ -201,13 +201,16 @@ function updateMotion(dt){
  heading=motion.heading;headingSpeed=motion.angularVelocity;
  body.position.copy(position).add(motion.pose.lag).add(V(gesture.leanX,0,gesture.leanZ).multiplyScalar(s).applyAxisAngle(up,heading));
  body.position.y=s*(27-motion.crouch+motion.pose.height+gesture.height);
- body.scale.setScalar(s);body.rotation.set(motion.pose.pitch+gesture.bodyPitch,heading+gesture.bodyYaw,motion.pose.roll+gesture.bodyRoll,'YXZ');body.updateMatrixWorld(true);
+ body.scale.setScalar(s);body.rotation.set(motion.pose.pitch+gesture.bodyPitch,heading+gesture.bodyYaw,motion.pose.roll+gesture.bodyRoll,'YXZ');
+ // The shared gait needs world-space hips even when the spider's meshes are hidden.
+ if(isCat)body.updateWorldMatrix(false,false);
+ else body.updateMatrixWorld(true);
  for(const l of legs)l.hip.position.copy(l.localHip).applyMatrix4(body.matrixWorld);
  gait.tick(dt,position,heading,motion,s,driveSpeed,moving&&!motion.isAtGoal(goal,s)&&goal.distanceTo(position)>25*s/1.5);
- for(const l of legs)solveLeg(l,s);
  if(isCat){
   ensureCat().update(dt,{position,velocity,heading,angularVelocity:motion.appliedAngularVelocity,size:s,speed:driveSpeed,sprinting,gesture,motionPose:motion.pose,idle:idle||settled});
  }else{
+  for(const l of legs)solveLeg(l,s);
   appearance.update(s,heading+gesture.bodyYaw,gesture);
  }
  skidEffects.update(dt,motion,legs,state);
@@ -241,7 +244,7 @@ function ensureCat(){
  const prevRandom=Math.random;
  Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
  try{catAppearance=createCatAppearance(scene);}finally{Math.random=prevRandom;}
- renderObjects.push({
+ catRenderPose.objects.push({
   object:catAppearance.root,
   previousPosition:catAppearance.root.position.clone(),
   previousQuaternion:catAppearance.root.quaternion.clone(),
@@ -254,29 +257,34 @@ function ensureCat(){
 updateMotion(0);
 const simulationStep=1/120;
 let last=performance.now(),accumulator=0,lastInterfaceUpdate=0,fpsStart=last,renderedFrames=0,renderWork=0;
-const renderObjects=[body,...legs.flatMap(l=>[...l.group.children,l.marker,l.dot])].map(object=>({
- object,previousPosition:object.position.clone(),previousQuaternion:object.quaternion.clone(),previousScale:object.scale.clone(),
- currentPosition:V(),currentQuaternion:new THREE.Quaternion(),currentScale:V()
-}));
-const renderFeet=legs.map(l=>({leg:l,previous:l.foot.clone(),current:V()}));
+const spiderRenderPose={
+ objects:[body,...legs.flatMap(l=>[...l.group.children,l.marker,l.dot])].map(object=>({
+  object,previousPosition:object.position.clone(),previousQuaternion:object.quaternion.clone(),previousScale:object.scale.clone(),
+  currentPosition:V(),currentQuaternion:new THREE.Quaternion(),currentScale:V()
+ })),
+ feet:legs.map(l=>({leg:l,previous:l.foot.clone(),current:V()}))
+};
+const catRenderPose={objects:[],feet:[]};
 function capturePreviousPose(){
- for(const r of renderObjects){r.previousPosition.copy(r.object.position);r.previousQuaternion.copy(r.object.quaternion);r.previousScale.copy(r.object.scale);}
- for(const r of renderFeet)r.previous.copy(r.leg.foot);
+ const {objects,feet}=state.pet==='spider'?spiderRenderPose:catRenderPose;
+ for(const r of objects){r.previousPosition.copy(r.object.position);r.previousQuaternion.copy(r.object.quaternion);r.previousScale.copy(r.object.scale);}
+ for(const r of feet)r.previous.copy(r.leg.foot);
 }
 function renderInterpolated(alpha){
- for(const r of renderObjects){
+ const isSpider=state.pet==='spider';
+ const {objects,feet}=isSpider?spiderRenderPose:catRenderPose;
+ const root=isSpider?body:catAppearance?.root;
+ for(const r of objects){
   const o=r.object;r.currentPosition.copy(o.position);r.currentQuaternion.copy(o.quaternion);r.currentScale.copy(o.scale);
   o.position.lerpVectors(r.previousPosition,r.currentPosition,alpha);o.quaternion.slerpQuaternions(r.previousQuaternion,r.currentQuaternion,alpha);o.scale.lerpVectors(r.previousScale,r.currentScale,alpha);
  }
- for(const r of renderFeet){r.current.copy(r.leg.foot);r.leg.foot.lerpVectors(r.previous,r.current,alpha);}
- body.updateMatrixWorld(true);
- if(catAppearance?.active)catAppearance.root.updateMatrixWorld(true);
+ for(const r of feet){r.current.copy(r.leg.foot);r.leg.foot.lerpVectors(r.previous,r.current,alpha);}
+ root?.updateMatrixWorld(true);
  renderer.render(scene,camera);
  // Display interpolation never feeds back into contact constraints or controller velocity.
- for(const r of renderObjects){r.object.position.copy(r.currentPosition);r.object.quaternion.copy(r.currentQuaternion);r.object.scale.copy(r.currentScale);}
- for(const r of renderFeet)r.leg.foot.copy(r.current);
- body.updateMatrixWorld(true);
- if(catAppearance?.active)catAppearance.root.updateMatrixWorld(true);
+ for(const r of objects){r.object.position.copy(r.currentPosition);r.object.quaternion.copy(r.currentQuaternion);r.object.scale.copy(r.currentScale);}
+ for(const r of feet)r.leg.foot.copy(r.current);
+ root?.updateMatrixWorld(true);
 }
 const tauri = window.self===window.top ? window.__TAURI__ : null;
 const suspendBridge = tauri?.core?.invoke && tauri?.event?.listen ? tauri : null;
@@ -389,6 +397,7 @@ function setPet(pet){
    cat.update(0,{position,velocity,heading,angularVelocity:0,size:state.size,speed:state.speed,sprinting,gesture:patrol.pose,motionPose:motion.pose,idle:state.mode==='observe'});
   }else if(catAppearance){
    catAppearance.setActive(false);
+   updateMotion(0);
   }
   capturePreviousPose();
  }

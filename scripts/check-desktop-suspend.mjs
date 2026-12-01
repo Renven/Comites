@@ -41,7 +41,7 @@ test('a late old layout invocation cannot block or replace the resume refresh', 
   assert.ok(requests.begin(2));
 });
 
-test('the Tauri original waits for the snapshot, suspends its rAF, and keeps manual pause', async () => {
+test('the Tauri original waits for the snapshot, suspends its rAF, and keeps manual pause', async t => {
   const elements = new Map();
   function element(id) {
     if (!elements.has(id)) {
@@ -94,6 +94,60 @@ test('the Tauri original waits for the snapshot, suspends its rAF, and keeps man
   assert.equal(frames.size, 0);
   deliver({suspended: false, epoch: 4});
   assert.equal(frames.size, 1);
+
+  await t.test('cat frames skip hidden leg meshes and switching a paused cat to spider refreshes them', () => {
+    const app = window.__spider;
+    const hip = app.legs[0].pose.hip;
+    const copy = hip.copy;
+    let solutions = 0;
+    hip.copy = function(source) {
+      solutions++;
+      return copy.call(this, source);
+    };
+    app.renderer.render = () => {};
+    let now = performance.now();
+    for (const pet of ['cat-realistic', 'cat-cute']) {
+      app.setPet(pet);
+      app.state.paused = false;
+      const [id, animate] = frames.entries().next().value;
+      frames.delete(id);
+      const previousFrame = app.diagnostics.frameCount;
+      now += 100;
+      animate(now);
+      assert.ok(app.diagnostics.frameCount > previousFrame);
+      assert.equal(solutions, 0, `${pet} solved an invisible spider leg`);
+    }
+    app.state.paused = true;
+    app.setPet('spider');
+    assert.equal(solutions, 1);
+    assert.equal(app.state.paused, true);
+  });
+
+  await t.test('paused redraws interpolate only the currently visible companion', t => {
+    const app = window.__spider;
+    const spider = t.mock.method(app.legs[0].marker.position, 'lerpVectors');
+    const spiderFoot = t.mock.method(app.legs[0].foot, 'lerpVectors');
+    const redraw = () => {
+      assert.equal(app.state.paused, true);
+      const [id, animate] = frames.entries().next().value;
+      frames.delete(id);
+      animate(performance.now());
+    };
+
+    app.setPet('cat-cute');
+    const cat = t.mock.method(app.catAppearance.root.position, 'lerpVectors');
+    redraw();
+    assert.equal(spider.mock.callCount(), 0);
+    assert.equal(spiderFoot.mock.callCount(), 0);
+    assert.equal(cat.mock.callCount(), 1);
+
+    app.setPet('spider');
+    redraw();
+    assert.equal(spider.mock.callCount(), 1);
+    assert.equal(spiderFoot.mock.callCount(), 1);
+    assert.equal(cat.mock.callCount(), 1);
+  });
+
   pagehide();
   assert.equal(frames.size, 0);
   assert.equal(disposed, true);

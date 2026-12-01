@@ -57,6 +57,7 @@ $previousCpu = @{}
 $cpuByProcess = @{}
 $observedIds = [Collections.Generic.HashSet[int]]::new()
 $cpuSeconds = 0.0
+$gpuSum = 0.0
 $gpuPeak = 0.0
 $gpuSamples = 0
 $gpuMatches = 0
@@ -99,13 +100,17 @@ while ($true) {
     try {
         # This is the formatted GPU Engine counter provider with locale-independent names.
         $engines = Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine
-        $gpuSamples++
+        $samplePeak = 0.0
         foreach ($engine in $engines) {
             if ($engine.Name -match '^pid_(\d+)_' -and $ids.Contains([int]$Matches[1])) {
                 $gpuMatches++
-                $gpuPeak = [Math]::Max($gpuPeak, [double]$engine.UtilizationPercentage)
+                $samplePeak = [Math]::Max($samplePeak, [double]$engine.UtilizationPercentage)
             }
         }
+        # Use the busiest matched counter per snapshot, including zero when none match.
+        $gpuSamples++
+        $gpuSum += $samplePeak
+        $gpuPeak = [Math]::Max($gpuPeak, $samplePeak)
     } catch {
         $gpuErrors++
         if ($gpuErrors -eq 1) { Write-Warning $_.Exception.Message }
@@ -123,6 +128,7 @@ while ($true) {
     CpuByProcess = @($cpuByProcess.GetEnumerator() | Sort-Object Key | ForEach-Object {
         [PSCustomObject]@{ ProcessId = $_.Key; CpuSeconds = [Math]::Round($_.Value, 6) }
     })
+    GpuAvgPercent = $(if ($gpuSamples -gt 0) { [Math]::Round($gpuSum / $gpuSamples, 3) })
     GpuPeakPercent = $(if ($gpuSamples -gt 0) { $gpuPeak })
     GpuSamples = $gpuSamples
     GpuEngineMatches = $gpuMatches

@@ -263,7 +263,7 @@ function syncViewportDomAndNative(point) {
 function updateAdaptivePacing() {
   if (!clock || settings?.platform !== 'windows') return;
   const speed = spider.velocity.length();
-  const stepping = spider.legs.some(leg => leg.stepping);
+  const stepping = spider.state.pet === 'spider' && spider.legs.some(leg => leg.stepping);
   if (spider.sprinting || spider.motion.arriving) {
     clock.setIntervalMs(1000 / 60);
   } else if (speed > 1.5 || stepping) {
