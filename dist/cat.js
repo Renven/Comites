@@ -343,7 +343,7 @@ function addSilkyFurWisps(parent, specs, seed, opacity = 0.52) {
   const dir = V(), side = V(), tip = V(), a = V(), b = V();
 
   for (const spec of specs) {
-    const {count, center, radii, flow, lengthRange, width, colorA, colorB, maskFn} = spec;
+    const {count, center, radii, flow, lengthRange, width, colorA, colorB, maskFn, skip} = spec;
     const cA = new THREE.Color(colorA), cB = new THREE.Color(colorB || colorA);
     for (let i = 0; i < count; i++) {
       const z = rng() * 2 - 1;
@@ -351,21 +351,23 @@ function addSilkyFurWisps(parent, specs, seed, opacity = 0.52) {
       const r = Math.sqrt(Math.max(0, 1 - z * z));
       const ux = Math.cos(az) * r, uy = Math.sin(az) * r, uz = z;
       if (maskFn && !maskFn(ux, uy, uz)) continue;
+      const lengthNoise = rng(), widthNoise = rng(), colorNoise = rng();
+      if (skip) continue; // Preserve the coat pattern of the remaining wisps.
 
       const root = V(center[0] + ux * radii[0], center[1] + uy * radii[1], center[2] + uz * radii[2]);
       const normal = V(ux / radii[0], uy / radii[1], uz / radii[2]).normalize();
       dir.set(flow[0], flow[1], flow[2]).addScaledVector(normal, 0.42).normalize();
-      const len = lerp(lengthRange[0], lengthRange[1], rng());
+      const len = lerp(lengthRange[0], lengthRange[1], lengthNoise);
       side.crossVectors(dir, normal);
       if (side.lengthSq() < 0.01) side.set(1, 0, 0);
-      side.normalize().multiplyScalar(width * (0.75 + rng() * 0.5));
+      side.normalize().multiplyScalar(width * (0.75 + widthNoise * 0.5));
 
       a.copy(root).add(side);
       b.copy(root).sub(side);
       tip.copy(root).addScaledVector(dir, len);
       vertices.push(a.x, a.y, a.z, b.x, b.y, b.z, tip.x, tip.y, tip.z);
 
-      color.copy(cA).lerp(cB, rng());
+      color.copy(cA).lerp(cB, colorNoise);
       // Root matches coat, tip softly lightens like backlit long cat fur!
       colors.push(
         color.r, color.g, color.b,
@@ -570,6 +572,42 @@ function softenRuffNormals(geometry, chest) {
   }
 }
 
+function makeChestClumpGeometry(chest) {
+  const positions = [], normals = [], colors = [], indices = [];
+  const cream = new THREE.Color('#f5f3ee');
+  const rng = randomSource(91827);
+  const normal = V();
+  const shade = [0.86, 0.93, 0.96, 0.93, 1];
+  for (const drop of [0.43, 0.69]) {
+    for (let i = 0; i < 8; i++) {
+      const angle = lerp(-1.28, 1.28, (i + (drop < 0.5 ? 0 : 0.5)) / 7.5) + (rng() - 0.5) * 0.22;
+      const x = Math.sin(angle), z = -Math.cos(angle);
+      const envelope = V(x, -drop * 0.65, z).normalize();
+      const side = V(-z, 0, x);
+      const surface = Math.sqrt(1 - drop * drop) * 0.96;
+      const root = chest.position.clone().add(V(x * chest.scale.x * surface, -drop * chest.scale.y, z * chest.scale.z * surface));
+      const tip = root.clone().add(V(-x * 3.1 + (rng() - 0.5) * 2, -lerp(5, 11, rng()), 1.8));
+      const mid = root.clone().lerp(tip, 0.37).addScaledVector(envelope, lerp(1.4, 2.3, rng()));
+      const width = lerp(1.3, 2.6, rng());
+      const points = [root, mid.clone().addScaledVector(side, -width), mid.clone().addScaledVector(envelope, width * 0.55),
+        mid.clone().addScaledVector(side, width), tip];
+      const offset = positions.length / 3;
+      for (const [j, point] of points.entries()) {
+        point.toArray(positions, positions.length);
+        normal.copy(point).sub(chest.position).divide(chest.scale).divide(chest.scale).normalize();
+        normal.addScaledVector(side, j === 1 ? -0.16 : j === 3 ? 0.16 : 0).normalize().toArray(normals, normals.length);
+        colors.push(cream.r * shade[j], cream.g * shade[j], cream.b * shade[j]);
+      }
+      for (const [a, b] of [[1, 2], [2, 3], [3, 1]]) indices.push(offset, offset + b, offset + a, offset + 4, offset + a, offset + b);
+    }
+  }
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+    .setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+    .setIndex(indices);
+}
+
 function makeWhiskerGeometry(cylinder, whiskers) {
   const center = V(), scale = V();
   const rotation = new THREE.Quaternion();
@@ -767,6 +805,10 @@ function createCatRig(styleName, shared) {
     if (!cfg.isCute) softenRuffNormals(geometry, chestCore);
     addMesh(maneGroup, geometry, material, false);
   }
+  if (!cfg.isCute) {
+    const material = new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.95, envMapIntensity: 0});
+    addMesh(maneGroup, makeChestClumpGeometry(chestCore), material, false);
+  }
 
   // Soft plush white lower-flank cloud skirt so the cat looks genuinely fluffy from overhead (photo 160533!)
   for (const side of [-1, 1]) {
@@ -781,6 +823,7 @@ function createCatRig(styleName, shared) {
   addSilkyFurWisps(bodyPivot, [
     {
       count: 240,
+      skip: !cfg.isCute,
       center: [0, -5, -cfg.torsoScale[2] * 0.72],
       radii: [cfg.torsoScale[0] * 0.82, 16, 15],
       flow: [0, -0.78, -0.35],
