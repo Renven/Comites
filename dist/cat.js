@@ -1052,13 +1052,22 @@ function createCatRig(styleName, shared) {
     tailParent.add(seg);
 
     const r = cfg.tailPlumeRadius[i];
+    const isTip = i === cfg.tailPlumeRadius.length - 1;
     // Unified dark tabby plume core with generous overlap so segments blend smoothly without pinching!
     const core = addMesh(seg, shared.sphereGeo, darkTabbyMat);
     core.position.set(0, 0, cfg.tailSegLen * 0.50);
     core.scale.set(r * 0.76, r * 0.78, cfg.tailSegLen * 1.18);
 
     // Signature snowy-white underside / inner-curl frosting near the tail tip (photos 160438 & 160522!)
-    if (i >= 4) {
+    if (isTip) {
+      const whiteTipTransforms = [
+        new THREE.Matrix4().makeScale(r * 0.56, r * 0.44, cfg.tailSegLen * 1.05)
+          .setPosition(0, -r * 0.34, cfg.tailSegLen * 0.58),
+        new THREE.Matrix4().makeScale(r * 0.66, r * 0.56, r * 0.86)
+          .setPosition(0, -r * 0.22, cfg.tailSegLen * 0.92),
+      ];
+      addMesh(seg, mergeGeometryCopies(shared.sphereGeo, whiteTipTransforms, true), whiteFurMat, false);
+    } else if (i >= 4) {
       const whiteUnder = addMesh(seg, shared.sphereGeo, i >= 5 ? whiteFurMat : creamFurMat, false);
       whiteUnder.position.set(0, -r * 0.34, cfg.tailSegLen * 0.58);
       whiteUnder.scale.set(r * 0.56, r * 0.44, cfg.tailSegLen * 1.05);
@@ -1091,10 +1100,7 @@ function createCatRig(styleName, shared) {
     ], 31900 + i * 211, 0.58);
 
     // Lush rounded plume tip cap
-    if (i === cfg.tailPlumeRadius.length - 1) {
-      const tipWhite = addMesh(seg, shared.sphereGeo, whiteFurMat, false);
-      tipWhite.position.set(0, -r * 0.22, cfg.tailSegLen * 0.92);
-      tipWhite.scale.set(r * 0.66, r * 0.56, r * 0.86);
+    if (isTip) {
       const tipDark = addMesh(seg, shared.sphereGeo, darkTabbyMat, false);
       tipDark.position.set(0, r * 0.22, cfg.tailSegLen * 1.02);
       tipDark.scale.set(r * 0.70, r * 0.60, r * 0.90);

@@ -87,6 +87,19 @@ test('the flank fur has one static batch per side of the body', () => {
   }
 });
 
+test('the tail tip batches its white fur without joining animated segments', () => {
+  const cat = createCatAppearance(new THREE.Scene());
+  const batchIndices = 2 * cat.shared.sphereGeo.index.count;
+  for (const {tailSegments} of Object.values(cat.rigs)) {
+    for (const [i, segment] of tailSegments.entries()) {
+      if (i > 0) assert.equal(segment.parent, tailSegments[i - 1]);
+      const batches = segment.children.filter(mesh => mesh.geometry?.index?.count === batchIndices);
+      assert.equal(batches.length, i === tailSegments.length - 1 ? 1 : 0);
+      assert.ok(batches.every(mesh => !mesh.castShadow));
+    }
+  }
+});
+
 test('both realistic and cute cat styles produce finite animated geometry and valid viewport bounds', () => {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-640, 640, 360, -360, 0.1, 4000);
