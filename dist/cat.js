@@ -96,43 +96,6 @@ function sampleWhiteFur(ny, fineStrand) {
   ];
 }
 
-// Soft anisotropic fur normal & matte roughness maps.
-function makeFurDetailMaps() {
-  const w = 256, h = 256;
-  const normal = new Uint8Array(w * h * 4);
-  const rough = new Uint8Array(w * h * 4);
-  const heights = new Float32Array(w * h);
-
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const strand = valueNoise2(x * 0.85, y * 0.16) * 0.65
-        + valueNoise2(x * 2.1 + 19, y * 0.36 - 7) * 0.35;
-      heights[y * w + x] = strand;
-    }
-  }
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const idx = y * w + x, p = idx * 4;
-      const dx = (heights[y * w + ((x + 1) % w)] - heights[y * w + ((x + w - 1) % w)]) * 0.85;
-      const dy = (heights[((y + 1) % h) * w + x] - heights[((y + h - 1) % h) * w + x]) * 0.55;
-      const inv = 1 / Math.hypot(dx, dy, 1);
-      normal[p] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
-      normal[p + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
-      normal[p + 2] = Math.round((inv * 0.5 + 0.5) * 255);
-      normal[p + 3] = 255;
-
-      const r = Math.round(224 + heights[idx] * 26);
-      rough[p] = rough[p + 1] = rough[p + 2] = clamp(r, 200, 252);
-      rough[p + 3] = 255;
-    }
-  }
-  const normalMap = makeDataTexture(normal, w, h, false);
-  const roughnessMap = makeDataTexture(rough, w, h, false);
-  normalMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.wrapT = THREE.RepeatWrapping;
-  return {normalMap, roughnessMap};
-}
-
 // Painted head texture: crisp symmetrical inverted-V snowy-white face blaze,
 // dark brown-black tabby crown & M forehead stripes, warm tabby cheeks, white throat.
 function makeHeadAlbedoTexture(isCute) {
@@ -612,65 +575,14 @@ function createCatRig(styleName, shared) {
     return m;
   };
 
-  // Soft velvety matte fur materials calibrated for bright studio lighting
-  const furDetail = shared.furDetail;
-  const headMat = new THREE.MeshPhysicalMaterial({
-    map: makeHeadAlbedoTexture(cfg.isCute),
-    normalMap: furDetail.normalMap,
-    normalScale: new THREE.Vector2(0.24, 0.20),
-    roughnessMap: furDetail.roughnessMap,
-    roughness: 0.96,
-    metalness: 0,
-    sheen: 0.35,
-    sheenColor: new THREE.Color('#cfc3b2'),
-    sheenRoughness: 0.85,
-  });
-  const torsoMat = new THREE.MeshPhysicalMaterial({
-    map: shared.torsoMap,
-    normalMap: furDetail.normalMap,
-    normalScale: new THREE.Vector2(0.28, 0.24),
-    roughnessMap: furDetail.roughnessMap,
-    roughness: 0.96,
-    metalness: 0,
-    sheen: 0.32,
-    sheenColor: new THREE.Color('#c8baa8'),
-    sheenRoughness: 0.85,
-  });
-  const whiteFurMat = new THREE.MeshPhysicalMaterial({
-    color: '#f5f3ee',
-    normalMap: furDetail.normalMap,
-    normalScale: new THREE.Vector2(0.20, 0.18),
-    roughness: 0.95,
-    metalness: 0,
-    sheen: 0.45,
-    sheenColor: new THREE.Color('#ffffff'),
-    sheenRoughness: 0.80,
-  });
-  const darkTabbyMat = new THREE.MeshPhysicalMaterial({
-    color: '#1b1612',
-    normalMap: furDetail.normalMap,
-    normalScale: new THREE.Vector2(0.24, 0.20),
-    roughness: 0.96,
-    metalness: 0,
-    sheen: 0.26,
-    sheenColor: new THREE.Color('#5c4b39'),
-    sheenRoughness: 0.86,
-  });
-  const warmTabbyMat = new THREE.MeshPhysicalMaterial({
-    color: '#3e3124',
-    normalMap: furDetail.normalMap,
-    normalScale: new THREE.Vector2(0.24, 0.20),
-    roughness: 0.96,
-    metalness: 0,
-    sheen: 0.28,
-    sheenColor: new THREE.Color('#78634a'),
-    sheenRoughness: 0.84,
-  });
-  const earInnerMat = new THREE.MeshStandardMaterial({
-    color: '#b89484',
-    roughness: 0.92,
-    metalness: 0,
-  });
+  // A white texel lets solid fur share the painted coat's Lambert program.
+  const matteColor = color => new THREE.MeshLambertMaterial({map: shared.solidFurMap, color});
+  const headMat = new THREE.MeshLambertMaterial({map: makeHeadAlbedoTexture(cfg.isCute)});
+  const torsoMat = new THREE.MeshLambertMaterial({map: shared.torsoMap});
+  const whiteFurMat = matteColor('#f5f3ee');
+  const darkTabbyMat = matteColor('#1b1612');
+  const warmTabbyMat = matteColor('#3e3124');
+  const earInnerMat = matteColor('#b89484');
   const noseMat = new THREE.MeshPhysicalMaterial({
     color: '#eb9ea6',
     roughness: 0.38,
@@ -678,18 +590,9 @@ function createCatRig(styleName, shared) {
     clearcoat: 0.35,
     clearcoatRoughness: 0.30,
   });
-  const noseLineMat = new THREE.MeshStandardMaterial({
-    color: '#9e666e',
-    roughness: 0.68,
-  });
-  const pawPadMat = new THREE.MeshStandardMaterial({
-    color: '#e09fa8',
-    roughness: 0.64,
-  });
-  const eyelinerMat = new THREE.MeshStandardMaterial({
-    color: '#12100e',
-    roughness: 0.55,
-  });
+  const noseLineMat = matteColor('#9e666e');
+  const pawPadMat = matteColor('#e09fa8');
+  const eyelinerMat = matteColor('#12100e');
   const eyeTex = makeCatEyeTexture(cfg.isCute);
   const restingPupil = new THREE.Vector2(cfg.isCute ? 0.34 : 0.21, cfg.isCute ? 0.44 : 0.49);
   const pupilAxes = {value: restingPupil.clone()};
@@ -1090,7 +993,7 @@ export class CatAppearance {
       lowSphereGeo: new THREE.SphereGeometry(1, 14, 10),
       eyeSphereGeo: makeEyeBallGeometry(),
       cylGeo: new THREE.CylinderGeometry(1, 1, 1, 8),
-      furDetail: makeFurDetailMaps(),
+      solidFurMap: makeDataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1),
       torsoMap: makeTorsoAlbedoTexture(),
     };
 

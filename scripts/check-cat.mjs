@@ -152,7 +152,7 @@ test('cheek and flank fur are integrated into the head and torso surfaces', () =
     assert.equal(headPivot.children.filter(mesh => mesh.material === chestMaterial).length, 0);
     assert.equal(bodyPivot.children.filter(mesh => mesh.material === chestMaterial).length, 1);
     for (const pivot of [headPivot, bodyPivot]) {
-      const mappedMeshes = pivot.children.filter(mesh => mesh.material?.map);
+      const mappedMeshes = pivot.children.filter(mesh => mesh.material?.map?.image.width > 1);
       assert.equal(mappedMeshes.length, 1);
       assert.equal(mappedMeshes[0].castShadow, true);
     }

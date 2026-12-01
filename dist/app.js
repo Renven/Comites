@@ -54,7 +54,12 @@ const envScene=new THREE.Scene();envScene.background=new THREE.Color('#798388');
 for(const [x,y,z,sx,sy,sz,color] of [[-8,6,0,3,10,14,'#fffaf0'],[8,4,-5,2,7,9,'#a0b5ca'],[0,10,0,12,1,7,'#e7ecf0'],[0,-5,0,20,1,20,'#202325']]){
  const p=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),new THREE.MeshBasicMaterial({color}));p.position.set(x,y,z);envScene.add(p);
 }
-if(renderer.isWebGLRenderer){const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(envScene,.08).texture;pmrem.dispose();}
+if(renderer.isWebGLRenderer){
+ const pmrem=new THREE.PMREMGenerator(renderer);
+ scene.environment=pmrem.fromScene(envScene,.08).texture;
+ pmrem.dispose();
+ for(const box of envScene.children){box.geometry.dispose();box.material.dispose();}
+}
 const materials={
  shell:new THREE.MeshStandardMaterial({color:'#222b30',metalness:.91,roughness:.29}),
  edge:new THREE.MeshStandardMaterial({color:'#4c585d',metalness:.94,roughness:.24}),
