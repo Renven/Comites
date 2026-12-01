@@ -257,24 +257,17 @@ function makeCatEyeTexture(isCute) {
       const r = Math.hypot(x, y);
       const angle = Math.atan2(y, x);
 
-      // Crisp vertical feline pupil (rounder wide-eyed in cute style like 160503, sleek almond in realistic like 160539)
-      const pxScale = isCute ? 0.34 : 0.21;
-      const pyScale = isCute ? 0.44 : 0.49;
-      const pupilMetric = Math.hypot(x / pxScale, y / pyScale);
-
       let cr, cg, cb;
-      if (pupilMetric < 0.95) {
-        cr = 8; cg = 9; cb = 10;
-      } else if (r < 0.89) {
+      if (r < 0.89) {
         const fiber = Math.sin(angle * 30 + valueNoise2(x * 8, y * 8) * 3.2) * 0.5 + 0.5;
         const innerGlow = smoothstep(0.68, 0.22, r);
         const outerLimbus = smoothstep(0.70, 0.89, r);
         const topShadow = smoothstep(0.28, 0.92, y) * 0.22;
 
         // Luminous warm sage-olive green (vivid and clear even at desktop scale!)
-        cr = lerp(164, 212, innerGlow) + (fiber - 0.5) * 26;
-        cg = lerp(186, 224, innerGlow) + (fiber - 0.5) * 24;
-        cb = lerp(104, 134, innerGlow) + (fiber - 0.5) * 16;
+        cr = lerp(isCute ? 164 : 126, isCute ? 212 : 164, innerGlow) + (fiber - 0.5) * 26;
+        cg = lerp(isCute ? 186 : 138, isCute ? 224 : 179, innerGlow) + (fiber - 0.5) * 24;
+        cb = lerp(isCute ? 104 : 81, isCute ? 134 : 112, innerGlow) + (fiber - 0.5) * 16;
 
         // Subtle forest-green limbal ring
         cr = lerp(cr, 56, outerLimbus * 0.68);
@@ -285,20 +278,20 @@ function makeCatEyeTexture(isCute) {
         cg *= 1 - topShadow;
         cb *= 1 - topShadow;
 
-        const pupilEdge = smoothstep(0.95, 1.07, pupilMetric);
-        cr = lerp(8, cr, pupilEdge);
-        cg = lerp(9, cg, pupilEdge);
-        cb = lerp(10, cb, pupilEdge);
       } else {
         // Sleek dark eyeliner border
         cr = 15; cg = 13; cb = 12;
       }
 
+      const primary = 1 - smoothstep(0.55, 1, Math.hypot(x + 0.24, y - 0.21) / (isCute ? 0.15 : 0.105));
+      const secondary = 0.64 * (1 - smoothstep(0.40, 1, Math.hypot(x - 0.25, y + 0.23) / 0.055));
+      const glint = Math.max(primary, secondary);
       const p = (iy * n + ix) * 4;
-      data[p] = clamp(Math.round(cr), 0, 255);
-      data[p + 1] = clamp(Math.round(cg), 0, 255);
-      data[p + 2] = clamp(Math.round(cb), 0, 255);
-      data[p + 3] = 255;
+      data[p] = clamp(Math.round(lerp(cr, 255, glint)), 0, 255);
+      data[p + 1] = clamp(Math.round(lerp(cg, 255, glint)), 0, 255);
+      data[p + 2] = clamp(Math.round(lerp(cb, 248, glint)), 0, 255);
+      // The eye is opaque. Alpha marks the painted highlights that can cross the pupil.
+      data[p + 3] = Math.round(glint * 255);
     }
   }
   return makeDataTexture(data, n, n, true);
@@ -659,6 +652,8 @@ function createCatRig(styleName, shared) {
     roughness: 0.55,
   });
   const eyeTex = makeCatEyeTexture(cfg.isCute);
+  const restingPupil = new THREE.Vector2(cfg.isCute ? 0.34 : 0.21, cfg.isCute ? 0.44 : 0.49);
+  const pupilAxes = {value: restingPupil.clone()};
   const eyeMat = new THREE.MeshPhysicalMaterial({
     map: eyeTex,
     emissiveMap: eyeTex,
@@ -670,7 +665,16 @@ function createCatRig(styleName, shared) {
     clearcoatRoughness: 0.04,
     ior: 1.48,
   });
-  const catchlightMat = new THREE.MeshBasicMaterial({color: '#ffffff'});
+  eyeMat.onBeforeCompile = shader => {
+    shader.uniforms.catPupilAxes = pupilAxes;
+    shader.fragmentShader = `uniform vec2 catPupilAxes;\n${shader.fragmentShader}`
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 catEyePoint = (vMapUv * 2.0 - 1.0) / catPupilAxes;
+        float catIris = max(smoothstep(0.9025, 1.1449, dot(catEyePoint, catEyePoint)), sampledDiffuseColor.a);
+        diffuseColor.rgb = mix(vec3(0.0024, 0.0027, 0.0030), diffuseColor.rgb, catIris);
+        diffuseColor.a = 1.0;`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n        totalEmissiveRadiance *= catIris;');
+  };
   const whiskerMat = new THREE.MeshBasicMaterial({
     color: '#fbf9f5',
     transparent: true,
@@ -889,7 +893,7 @@ function createCatRig(styleName, shared) {
   }
 
   // ── Expressive Luminous Olive-Green Eyes with Sleek Eyeliner & Blinking Eyelids ──
-  const eyelids = [];
+  const eyeballs = [], eyelids = [];
   for (const side of [-1, 1]) {
     const eyeGroup = new THREE.Group();
     eyeGroup.position.set(side * cfg.eyePos[0], cfg.eyePos[1], cfg.eyePos[2]);
@@ -897,22 +901,23 @@ function createCatRig(styleName, shared) {
     headPivot.add(eyeGroup);
 
     // Sleek delicate black eyeliner rim (matching 160539 without looking bulky)
-    const rim = addMesh(eyeGroup, new THREE.TorusGeometry(cfg.eyeRadius * 0.96, cfg.eyeRadius * 0.068, 10, 28), eyelinerMat, false);
+    const rimGeometry = new THREE.TorusGeometry(cfg.eyeRadius * 0.96, cfg.eyeRadius * 0.068, 10, 28);
+    if (!cfg.isCute) {
+      const rimPositions = rimGeometry.attributes.position;
+      for (let i = 0; i < rimPositions.count; i++) {
+        const inner = smoothstep(0.42, 0.99, -side * rimPositions.getX(i) / cfg.eyeRadius);
+        rimPositions.setY(i, rimPositions.getY(i) - cfg.eyeRadius * 0.23 * inner * inner);
+      }
+      rimGeometry.computeVertexNormals();
+    }
+    const rim = addMesh(eyeGroup, rimGeometry, eyelinerMat, false);
     rim.position.z = -cfg.eyeRadius * 0.16;
     rim.scale.set(1.03, cfg.eyeScaleY * 1.02, 0.78);
 
     // Eyeball sphere with distortion-free planar front iris UVs
     const eyeball = addMesh(eyeGroup, shared.eyeSphereGeo, eyeMat, false);
     eyeball.scale.set(cfg.eyeRadius, cfg.eyeRadius * cfg.eyeScaleY, cfg.eyeRadius * 0.68);
-
-    // Bright twin glossy catchlights
-    const hi1 = addMesh(eyeGroup, shared.lowSphereGeo, catchlightMat, false);
-    hi1.position.set(-cfg.eyeRadius * 0.28, cfg.eyeRadius * 0.28, -cfg.eyeRadius * 0.69);
-    hi1.scale.setScalar(cfg.eyeRadius * (cfg.isCute ? 0.23 : 0.16));
-
-    const hi2 = addMesh(eyeGroup, shared.lowSphereGeo, catchlightMat, false);
-    hi2.position.set(cfg.eyeRadius * 0.26, -cfg.eyeRadius * 0.22, -cfg.eyeRadius * 0.67);
-    hi2.scale.setScalar(cfg.eyeRadius * (cfg.isCute ? 0.11 : 0.08));
+    eyeballs.push(eyeball);
 
     // Upper furry eyelid for natural blinks (+0.62 open tucked cleanly above brow, -1.48 closed)
     const lidGeo = new THREE.SphereGeometry(cfg.eyeRadius * 1.06, 16, 10, 0, TAU, 0, Math.PI * 0.54);
@@ -1119,7 +1124,10 @@ function createCatRig(styleName, shared) {
     maneGroup,
     legs,
     ears,
+    eyeballs,
     eyelids,
+    restingPupil,
+    pupilAxes,
     tailSegments,
   };
 }
@@ -1153,6 +1161,8 @@ export class CatAppearance {
     this.speedBlend = 0;
     this.sprintBlend = 0;
     this.turnSmooth = 0;
+    this.headYaw = 0;
+    this.gazeYaw = 0;
     this.blinkTimer = 2.6;
     this.blinkProgress = 0;
     this.earTwitchTimer = 3.4;
@@ -1246,7 +1256,16 @@ export class CatAppearance {
     );
 
     // ── Expressive Head Stabilization, Curiosity Looks & Turn Lead ──
-    const headYaw = clamp((gesture.headYaw || 0) * 1.35 + this.turnSmooth * 0.12, -0.78, 0.78);
+    const targetHeadYaw = clamp((gesture.headYaw || 0) * 1.35 + this.turnSmooth * 0.12, -0.78, 0.78);
+    this.headYaw = lerp(this.headYaw, targetHeadYaw, 1 - Math.exp(-stepDt * 11));
+    this.gazeYaw = lerp(this.gazeYaw, targetHeadYaw, 1 - Math.exp(-stepDt * 28));
+    const headYaw = this.headYaw;
+    const idleScan = Math.sin(this.clock * 2.1) * 0.035 * (1 - this.speedBlend) * clamp(1 - Math.abs(targetHeadYaw) / 0.16, 0, 1);
+    const eyeYaw = clamp(this.gazeYaw - headYaw + idleScan, -0.12, 0.12);
+    for (const eye of rig.eyeballs) eye.rotation.y = eyeYaw;
+    const attention = Math.max(this.sprintBlend, Math.min(0.6, Math.abs(this.gazeYaw) * 0.8));
+    rig.pupilAxes.value.set(lerp(rig.restingPupil.x, cfg.isCute ? 0.54 : 0.46, attention),
+      lerp(rig.restingPupil.y, 0.55, attention));
     const headPitch = clamp((gesture.headPitch || 0) * 1.15 - sitPitch * 0.78 + Math.sin(this.clock * 1.4) * 0.025, -0.45, 0.42);
     const headRoll = clamp((gesture.headYaw || 0) * 0.28 + Math.sin(this.clock * 0.9) * 0.03 * this.sitBlend, -0.22, 0.22);
     rig.headPivot.position.set(
@@ -1438,6 +1457,10 @@ export class CatAppearance {
     ctx.arc(0, -34, hr, 0, TAU);
     ctx.fill();
 
+    const {eyeballs, pupilAxes, restingPupil} = this.rigs[this.style];
+    const pupilOffset = -eyeballs[0].rotation.y * 4;
+    const pupilWidth = (isCute ? 1.8 : 1.1) * pupilAxes.value.x / restingPupil.x;
+    const pupilHeight = (isCute ? 2.4 : 2.2) * pupilAxes.value.y / restingPupil.y;
     for (const side of [-1, 1]) {
       ctx.fillStyle = '#1a1511';
       ctx.beginPath();
@@ -1467,7 +1490,7 @@ export class CatAppearance {
       ctx.fill();
       ctx.fillStyle = '#101010';
       ctx.beginPath();
-      ctx.ellipse(side * hr * 0.38, -34 - hr * 0.12, isCute ? 1.8 : 1.1, isCute ? 2.4 : 2.2, 0, 0, TAU);
+      ctx.ellipse(side * hr * 0.38 + pupilOffset, -34 - hr * 0.12, pupilWidth, pupilHeight, 0, 0, TAU);
       ctx.fill();
     }
 

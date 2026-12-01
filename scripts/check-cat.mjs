@@ -46,6 +46,44 @@ test('first activation creates only the selected cat rig and later switches reus
   assert.equal(cat.root.children.length, 2);
 });
 
+test('the eyes lead head turns and settle back into the sockets', () => {
+  const still = new THREE.Vector3();
+  for (const style of ['realistic', 'cute']) {
+    const cat = createCatAppearance(new THREE.Scene());
+    cat.setStyle(style);
+    cat.setActive(true);
+    const rig = cat.rigs[style];
+    const pose = {position: still, velocity: still, heading: 0, size: 0.5, gesture: {headYaw: 0.35}, idle: true};
+    cat.update(1 / 120, pose);
+    assert.equal(rig.eyeballs?.length, 2);
+    assert.ok(rig.eyeballs.every(eye => eye.rotation.y > 0.02));
+    assert.ok(rig.headPivot.rotation.y < 0.1);
+
+    for (let i = 0; i < 120; i++) cat.update(1 / 120, pose);
+    assert.ok(rig.headPivot.rotation.y > 0.45);
+    assert.ok(rig.eyeballs.every(eye => Math.abs(eye.rotation.y) < 0.001));
+  }
+});
+
+test('pupils dilate during a sprint and relax after it ends', () => {
+  const still = new THREE.Vector3();
+  for (const style of ['realistic', 'cute']) {
+    const cat = createCatAppearance(new THREE.Scene());
+    cat.setStyle(style);
+    cat.setActive(true);
+    const rig = cat.rigs[style];
+    const pose = {position: still, velocity: still, heading: 0, size: 0.5, idle: true};
+    cat.update(1 / 60, pose);
+    assert.ok(rig.pupilAxes);
+    const narrow = rig.pupilAxes.value.x;
+    const sprint = {...pose, velocity: new THREE.Vector3(250, 0, 0), sprinting: true, idle: false};
+    for (let i = 0; i < 30; i++) cat.update(1 / 60, sprint);
+    assert.ok(rig.pupilAxes.value.x > narrow + 0.12);
+    for (let i = 0; i < 60; i++) cat.update(1 / 60, pose);
+    assert.ok(Math.abs(rig.pupilAxes.value.x - narrow) < 0.001);
+  }
+});
+
 test('whiskers are batched per side under their original head or muzzle joint', () => {
   const cat = createBothRigs();
   const color = new THREE.Color('#fbf9f5');
