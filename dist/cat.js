@@ -508,6 +508,31 @@ const STYLE_CONFIG = {
   },
 };
 
+function makeWhiskerGeometry(cylinder, whiskers) {
+  const basePositions = cylinder.attributes.position;
+  const baseIndices = cylinder.index.array;
+  const positions = new Float32Array(whiskers.length * basePositions.count * 3);
+  const indices = new Uint16Array(whiskers.length * baseIndices.length);
+  const center = V(), scale = V(), vertex = V();
+  const rotation = new THREE.Quaternion(), transform = new THREE.Matrix4();
+
+  for (const [whisker, {start, direction, radius, length}] of whiskers.entries()) {
+    center.copy(start).addScaledVector(direction, length * 0.5);
+    rotation.setFromUnitVectors(UP, direction);
+    transform.compose(center, rotation, scale.set(radius, length, radius));
+    const vertexOffset = whisker * basePositions.count;
+    const indexOffset = whisker * baseIndices.length;
+    for (let i = 0; i < basePositions.count; i++) {
+      vertex.fromBufferAttribute(basePositions, i).applyMatrix4(transform).toArray(positions, (vertexOffset + i) * 3);
+    }
+    for (let i = 0; i < baseIndices.length; i++) indices[indexOffset + i] = vertexOffset + baseIndices[i];
+  }
+
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.BufferAttribute(positions, 3))
+    .setIndex(new THREE.BufferAttribute(indices, 1));
+}
+
 function createCatRig(styleName, shared) {
   const cfg = STYLE_CONFIG[styleName];
   const rng = randomSource(styleName === 'cute' ? 739211 : 481927);
@@ -821,30 +846,24 @@ function createCatRig(styleName, shared) {
 
   // Fine snowy-white whiskers (6 per side + 2 eyebrow whiskers per side)
   for (const side of [-1, 1]) {
+    const muzzleWhiskers = [];
     for (let i = 0; i < 6; i++) {
       const row = i < 3 ? 0 : 1;
       const col = i % 3;
       const len = (cfg.isCute ? 18 : 20) + col * 2.4 - row * 1.5;
-      const wMesh = new THREE.Mesh(shared.cylGeo, whiskerMat);
-      wMesh.castShadow = false;
       const start = V(side * (3.6 + row * 0.8), -0.4 - col * 0.9, -1.4 + row * 1.1);
       const dir = V(side * 0.96, -0.07 - col * 0.10 + (row ? 0.04 : 0), -0.14 + col * 0.14).normalize();
-      wMesh.position.copy(start).addScaledVector(dir, len * 0.5);
-      wMesh.quaternion.setFromUnitVectors(UP, dir);
-      wMesh.scale.set(0.18, len, 0.18);
-      muzzleGroup.add(wMesh);
+      muzzleWhiskers.push({start, direction: dir, radius: 0.18, length: len});
     }
+    addMesh(muzzleGroup, makeWhiskerGeometry(shared.cylGeo, muzzleWhiskers), whiskerMat, false);
+    const browWhiskers = [];
     for (let i = 0; i < 2; i++) {
       const len = 10.5 + i * 2.5;
-      const browW = new THREE.Mesh(shared.cylGeo, whiskerMat);
-      browW.castShadow = false;
       const start = V(side * (cfg.eyePos[0] * 0.85), cfg.eyePos[1] + cfg.eyeRadius * 1.02, cfg.eyePos[2] + 1.5);
       const dir = V(side * 0.55, 0.72 + i * 0.12, -0.35).normalize();
-      browW.position.copy(start).addScaledVector(dir, len * 0.5);
-      browW.quaternion.setFromUnitVectors(UP, dir);
-      browW.scale.set(0.15, len, 0.15);
-      headPivot.add(browW);
+      browWhiskers.push({start, direction: dir, radius: 0.15, length: len});
     }
+    addMesh(headPivot, makeWhiskerGeometry(shared.cylGeo, browWhiskers), whiskerMat, false);
   }
 
   // ── Expressive Luminous Olive-Green Eyes with Sleek Eyeliner & Blinking Eyelids ──

@@ -14,6 +14,31 @@ test('pet selector labels are localized in English and Chinese', () => {
   }
 });
 
+test('whiskers are batched per side under their original head or muzzle joint', () => {
+  const cat = createCatAppearance(new THREE.Scene());
+  const color = new THREE.Color('#fbf9f5');
+  for (const {headPivot} of Object.values(cat.rigs)) {
+    const groups = new Map();
+    headPivot.traverse(object => {
+      if (!object.material?.isMeshBasicMaterial || !object.material.color.equals(color)) return;
+      assert.equal(object.castShadow, false);
+      const {geometry} = object;
+      geometry.computeBoundingBox();
+      const {min, max} = geometry.boundingBox;
+      assert.ok(min.x >= 0 || max.x <= 0);
+      const group = groups.get(object.parent) ?? [];
+      group.push([min.x >= 0 ? 1 : -1, geometry.index.count]);
+      groups.set(object.parent, group);
+    });
+    const cylinderIndices = cat.shared.cylGeo.index.count;
+    assert.equal(groups.size, 2);
+    assert.deepEqual(groups.get(headPivot), [[-1, 2 * cylinderIndices], [1, 2 * cylinderIndices]]);
+    const muzzle = [...groups.keys()].find(group => group !== headPivot);
+    assert.equal(muzzle.parent, headPivot);
+    assert.deepEqual(groups.get(muzzle), [[-1, 6 * cylinderIndices], [1, 6 * cylinderIndices]]);
+  }
+});
+
 test('both realistic and cute cat styles produce finite animated geometry and valid viewport bounds', () => {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-640, 640, 360, -360, 0.1, 4000);
