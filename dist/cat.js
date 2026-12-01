@@ -508,29 +508,51 @@ const STYLE_CONFIG = {
   },
 };
 
-function makeWhiskerGeometry(cylinder, whiskers) {
-  const basePositions = cylinder.attributes.position;
-  const baseIndices = cylinder.index.array;
-  const positions = new Float32Array(whiskers.length * basePositions.count * 3);
-  const indices = new Uint16Array(whiskers.length * baseIndices.length);
-  const center = V(), scale = V(), vertex = V();
-  const rotation = new THREE.Quaternion(), transform = new THREE.Matrix4();
+function mergeGeometryCopies(geometry, transforms, keepSurface = false) {
+  const {position: basePositions, normal: baseNormals, uv: baseUvs} = geometry.attributes;
+  const baseIndices = geometry.index.array;
+  const vertexCount = transforms.length * basePositions.count;
+  const positions = new Float32Array(vertexCount * 3);
+  const indices = new Uint16Array(transforms.length * baseIndices.length);
+  const normals = keepSurface ? new Float32Array(vertexCount * 3) : null;
+  const uvs = keepSurface ? new Float32Array(vertexCount * 2) : null;
+  const normalMatrix = keepSurface ? new THREE.Matrix3() : null;
+  const vertex = V();
 
-  for (const [whisker, {start, direction, radius, length}] of whiskers.entries()) {
-    center.copy(start).addScaledVector(direction, length * 0.5);
-    rotation.setFromUnitVectors(UP, direction);
-    transform.compose(center, rotation, scale.set(radius, length, radius));
-    const vertexOffset = whisker * basePositions.count;
-    const indexOffset = whisker * baseIndices.length;
+  for (const [copy, transform] of transforms.entries()) {
+    const vertexOffset = copy * basePositions.count;
+    const indexOffset = copy * baseIndices.length;
+    if (keepSurface) {
+      normalMatrix.getNormalMatrix(transform);
+      uvs.set(baseUvs.array, vertexOffset * 2);
+    }
     for (let i = 0; i < basePositions.count; i++) {
-      vertex.fromBufferAttribute(basePositions, i).applyMatrix4(transform).toArray(positions, (vertexOffset + i) * 3);
+      const offset = (vertexOffset + i) * 3;
+      vertex.fromBufferAttribute(basePositions, i).applyMatrix4(transform).toArray(positions, offset);
+      if (keepSurface) vertex.fromBufferAttribute(baseNormals, i).applyNormalMatrix(normalMatrix).toArray(normals, offset);
     }
     for (let i = 0; i < baseIndices.length; i++) indices[indexOffset + i] = vertexOffset + baseIndices[i];
   }
 
-  return new THREE.BufferGeometry()
+  const batch = new THREE.BufferGeometry()
     .setAttribute('position', new THREE.BufferAttribute(positions, 3))
     .setIndex(new THREE.BufferAttribute(indices, 1));
+  if (keepSurface) {
+    batch.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+    batch.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  }
+  return batch;
+}
+
+function makeWhiskerGeometry(cylinder, whiskers) {
+  const center = V(), scale = V();
+  const rotation = new THREE.Quaternion();
+  const transforms = whiskers.map(({start, direction, radius, length}) => {
+    center.copy(start).addScaledVector(direction, length * 0.5);
+    rotation.setFromUnitVectors(UP, direction);
+    return new THREE.Matrix4().compose(center, rotation, scale.set(radius, length, radius));
+  });
+  return mergeGeometryCopies(cylinder, transforms);
 }
 
 function createCatRig(styleName, shared) {
@@ -936,6 +958,10 @@ function createCatRig(styleName, shared) {
 
   // ── Four Pure Snow-White Fluffy Legs + Plush Hind Britches ("毛裤") ──
   const legs = [];
+  const toeTransforms = [-0.52, 0, 0.52].map(tx => new THREE.Matrix4()
+    .makeScale(cfg.pawScale[0] * 0.35, cfg.pawScale[1] * 0.56, cfg.pawScale[2] * 0.38)
+    .setPosition(tx * cfg.pawScale[0] * 0.82, cfg.pawScale[1] * 0.26, -cfg.pawScale[2] * 0.82));
+  const toesGeometry = mergeGeometryCopies(shared.lowSphereGeo, toeTransforms, true);
   const legDefs = [
     {name: 'FL', side: -1, front: true, hip: cfg.frontHip},
     {name: 'FR', side: 1, front: true, hip: cfg.frontHip},
@@ -1000,11 +1026,7 @@ function createCatRig(styleName, shared) {
     pawMain.position.set(0, cfg.pawScale[1] * 0.35, -cfg.pawScale[2] * 0.28);
     pawMain.scale.set(...cfg.pawScale);
 
-    for (const tx of [-0.52, 0, 0.52]) {
-      const toe = addMesh(pawPivot, shared.lowSphereGeo, whiteFurMat, false);
-      toe.position.set(tx * cfg.pawScale[0] * 0.82, cfg.pawScale[1] * 0.26, -cfg.pawScale[2] * 0.82);
-      toe.scale.set(cfg.pawScale[0] * 0.35, cfg.pawScale[1] * 0.56, cfg.pawScale[2] * 0.38);
-    }
+    addMesh(pawPivot, toesGeometry, whiteFurMat, false);
     const pad = addMesh(pawPivot, shared.lowSphereGeo, pawPadMat, false);
     pad.position.set(0, 0.1, -cfg.pawScale[2] * 0.22);
     pad.scale.set(cfg.pawScale[0] * 0.55, 0.8, cfg.pawScale[2] * 0.48);

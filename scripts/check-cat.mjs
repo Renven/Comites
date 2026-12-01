@@ -39,6 +39,28 @@ test('whiskers are batched per side under their original head or muzzle joint', 
   }
 });
 
+test('toe batches keep each paw joint, its fur attributes, and the original shadow caster', () => {
+  const cat = createCatAppearance(new THREE.Scene());
+  for (const {legs} of Object.values(cat.rigs)) {
+    const toeGeometries = new Set();
+    for (const {pawPivot} of legs) {
+      const meshes = pawPivot.children;
+      assert.equal(meshes.length, 3);
+      const casters = meshes.filter(mesh => mesh.castShadow);
+      assert.equal(casters.length, 1);
+      const mainPaw = casters[0];
+      assert.equal(mainPaw.geometry, cat.shared.lowSphereGeo);
+      const toes = meshes.find(mesh => mesh !== mainPaw && mesh.material === mainPaw.material);
+      toeGeometries.add(toes.geometry);
+      assert.equal(toes.geometry.index.count, 3 * mainPaw.geometry.index.count);
+      assert.equal(toes.geometry.attributes.normal.count, toes.geometry.attributes.position.count);
+      assert.equal(toes.geometry.attributes.uv.count, toes.geometry.attributes.position.count);
+      assert.ok(meshes.some(mesh => mesh.material !== mainPaw.material));
+    }
+    assert.equal(toeGeometries.size, 1);
+  }
+});
+
 test('both realistic and cute cat styles produce finite animated geometry and valid viewport bounds', () => {
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-640, 640, 360, -360, 0.1, 4000);
