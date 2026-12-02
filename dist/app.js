@@ -127,6 +127,7 @@ const appearance=createOrganicAppearance(scene,body,legs);
 
 const raycaster=new THREE.Raycaster(),floor=new THREE.Plane(V(0,1,0),0);
 let laserDot,laserChase=null;
+const LASER_POUNCE_SECONDS=.36,LASER_CONFIRM_SECONDS=.86;
 export function setLaserDot(target){
  target=target&&laserTarget(target);
  if(!target){if(laserDot)laserDot.visible=false;return null;}
@@ -187,10 +188,25 @@ function advanceLaserChase(dt){
  if(chase.phase==='lock'&&chase.phaseTime>=.76&&velocity.lengthSq()<=1){
   chase.phase='chase';chase.phaseTime=0;
  }
- const reach=20*state.size;
+ const reach=(chase.hop===2?52:20)*state.size;
  if(chase.phase==='chase'&&position.distanceToSquared(chase.target)<=reach*reach){
-  chase.hop++;
-  if(chase.hop===3||!moveLaserPoint(chase))cancelLaserChase();
+  if(chase.hop<2){
+   chase.hop++;
+   if(!moveLaserPoint(chase))cancelLaserChase();
+  }else{
+   const remaining=position.distanceTo(chase.target);
+   chase.landing=chase.target.clone().lerp(position,Math.min(1,37*state.size/remaining));
+   chase.phase='pounce';chase.phaseTime=0;
+  }
+ }
+ if(chase.phase==='pounce'){
+  chase.progress=clamp(chase.phaseTime/LASER_POUNCE_SECONDS,0,1);
+  if(chase.progress>=.73&&laserDot.visible)setLaserDot(null);
+  if(chase.progress===1){chase.phase='confirm';chase.phaseTime=0;}
+ }
+ if(chase.phase==='confirm'){
+  chase.progress=clamp(chase.phaseTime/LASER_CONFIRM_SECONDS,0,1);
+  if(chase.progress===1)cancelLaserChase();
  }
 }
 function screenPoint(x,y){raycaster.setFromCamera(new THREE.Vector2(x/width*2-1,1-y/height*2),camera);return raycaster.ray.intersectPlane(floor,V())||V();}
@@ -251,7 +267,7 @@ function updateMotion(dt){
  const headingError=Math.atan2(Math.sin(wanted-motion.heading),Math.cos(wanted-motion.heading));
  const idle=!autonomous&&!desktopManual&&velocity.length()<.01&&(state.mode==='observe'||settled);
  if(chase){
-  goal.copy(chase.phase==='chase'?chase.target:position);
+  goal.copy(chase.phase==='chase'?chase.target:chase.phase==='pounce'?chase.landing:position);
  }else{
   const decision=patrol.tick(dt,{enabled:autonomous,settled,idle,arriving:motion.arriving,headingError});
   if(state.mode==='roam'){
@@ -264,9 +280,9 @@ function updateMotion(dt){
  }
  // A desktop command temporarily permits movement without changing the
  // selected mode. Observe resumes as soon as the manual route finishes.
- const pursuing=chase?.phase==='chase';
- const moving=chase?pursuing:state.mode!=='observe'||!!window.__spiderDesktop?.manualActive;
- const s=state.size,driveSpeed=pursuing?1.7:sprinting?maxSprintSpeed:state.speed*(autonomous?patrol.travelFactor:1),gesture=patrol.pose;
+ const pursuing=chase?.phase==='chase',pouncing=chase?.phase==='pounce';
+ const moving=chase?pursuing||pouncing:state.mode!=='observe'||!!window.__spiderDesktop?.manualActive;
+ const s=state.size,driveSpeed=pursuing?1.7:pouncing?1.18:sprinting?maxSprintSpeed:state.speed*(autonomous?patrol.travelFactor:1),gesture=patrol.pose;
  const previousHeading=motion.heading,previousRoot=position.clone();
  if(chase?.phase==='lock'&&chase.phaseTime>.18){
   const targetHeading=Math.atan2(position.x-chase.target.x,position.z-chase.target.z);
@@ -274,7 +290,7 @@ function updateMotion(dt){
   motion.heading+=clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-dt*3.1,dt*3.1);
  }
  motion.tick(dt,{goal,moving,size:s,speed:driveSpeed,mode:sprinting?'sprint':state.mode,sprint:sprinting,
-  allowSkid:!isCat,skidLimit:isCat?0:skidRoom(goal,velocity,s),preciseArrival:pursuing||sprinting&&!!window.__spiderDesktop?.preciseArrival});
+  allowSkid:!isCat,skidLimit:isCat?0:skidRoom(goal,velocity,s),preciseArrival:pursuing||pouncing||sprinting&&!!window.__spiderDesktop?.preciseArrival});
  const requested=motion.heading-previousHeading;
  const allowed=isCat?requested:supportTurn(legs,position,previousHeading,requested);
  motion.heading=previousHeading+allowed;motion.appliedAngularVelocity=dt>0?allowed/dt:0;

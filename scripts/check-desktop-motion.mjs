@@ -466,6 +466,7 @@ function checkLaserChase() {
       assert.ok(rig.pupilAxes.value.x > rig.restingPupil.x);
       assert.equal(spider.motion.heading, heading);
       let changedSides = 0, previousWiggle = null;
+      let airborne = false, checkedPaw = false;
       const hops = new Set(), phases = new Set();
       const dot = spider.scene.getObjectByName('cat-laser-dot');
       for (let i = 0; i < 840 && spider.laserChase; i++) {
@@ -477,6 +478,14 @@ function checkLaserChase() {
           const wiggle = Math.sign(rig.pelvisPivot.rotation.y);
           if (wiggle && previousWiggle !== null && wiggle !== previousWiggle) changedSides++;
           if (wiggle) previousWiggle = wiggle;
+        }
+        if (chase.phase === 'pounce' && chase.progress > 0.4 && chase.progress < 0.6) {
+          airborne ||= rig.legs.every(leg => leg.pawPivot.getWorldPosition(new Vector3()).y > 1.5);
+        }
+        if (chase.phase === 'confirm') {
+          assert.equal(dot.visible, false);
+          const paws = rig.legs.filter(leg => leg.front).map(leg => leg.pawPivot.getWorldPosition(new Vector3()).y);
+          checkedPaw ||= Math.abs(paws[0] - paws[1]) > 4 && rig.headPivot.rotation.x < -0.2;
         }
         const viewport = track();
         assert.deepEqual([viewport.width, viewport.height], [384, 384]);
@@ -492,7 +501,9 @@ function checkLaserChase() {
       assert.equal(spider.state.mode, 'observe');
       assert.ok(spider.position.distanceTo(before) > 20);
       assert.ok(changedSides >= 2);
-      assert.ok(phases.has('lock') && phases.has('chase'));
+      assert.deepEqual([...phases], ['lock', 'chase', 'pounce', 'confirm']);
+      assert.ok(airborne, `${pet} never left the ground`);
+      assert.ok(checkedPaw, `${pet} did not lift and inspect a paw`);
       assert.deepEqual([...hops], [0, 1, 2]);
     }
     for (const intent of ['walk', 'sprint', 'avoid']) {
@@ -511,6 +522,30 @@ function checkLaserChase() {
       }
       assert.equal(behavior.manualActive, false, `${intent} gap ${spider.position.distanceTo(spider.goal)}, phase ${spider.motion.phase}`);
     }
+    for (const mode of ['roam', 'follow']) {
+      spider.state.mode = 'observe';
+      place(center);
+      spider.state.mode = mode;
+      const destination = {x: center.x + 240, y: center.y - 70};
+      behavior.pointer = destination;
+      spider.goal.copy(mode === 'roam' ? behavior.chooseGoal('long') : behavior.unproject(destination));
+      const savedGoal = spider.goal.clone();
+      assert(spider.startLaserChase());
+      assert.equal(spider.startLaserChase(), false);
+      if (mode === 'roam') {
+        assert(spider.cancelLaserChase());
+        assert(spider.goal.equals(savedGoal));
+      } else {
+        spider.laserChase.elapsed = 6;
+        step();
+        assert(spider.goal.distanceTo(behavior.unproject(destination)) < 1e-6);
+      }
+      assert.equal(spider.state.mode, mode);
+      assert.equal(spider.laserChase, null);
+      assert.equal(spider.scene.getObjectByName('cat-laser-dot').visible, false);
+      assert.deepEqual([track().width, track().height], [384, 384]);
+    }
+    spider.state.mode = 'observe';
   }
-  console.log(JSON.stringify({scenario: 'cat-laser-chase', styles: 2, hops: 3, viewport: [384, 384]}));
+  console.log(JSON.stringify({scenario: 'cat-laser-chase', styles: 2, hops: 3, beats: 4, viewport: [384, 384]}));
 }

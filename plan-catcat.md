@@ -297,6 +297,10 @@ Windows 原生采样在解锁后通过隔离 WebView2 悬浮窗完成。从仓�
 
 步骤 19 的 `node scripts/check-desktop-motion.mjs --cat-laser-chase` 覆盖双风格、屏幕中央与任务栏近角。眼球先动、瞳孔放大，原地蓄力后完成三段短追，每次模拟步的位移小于 5，画布保持 384×384。走路、冲刺和避让能接管追逐，猫的冲刺仍在目标处收停，追逐与冲刺中均无 `skid`。
 
+步骤 20 已通过双风格的四拍、自然结束、超时与取消功能检测。扑拍峰值时四爪离地，落拍时收点，确认阶段抬起前爪并低头。走路、冲刺和避让均能接管。取消和超时后，巡逻与跟随各自恢复原目标控制。连续帧的裁切范围维持 384×384。关键帧拼图保存在 `output/catcat-baseline/f63987a/20-webgl/20-four-beats.png`，单张均以 384×384 的 WebGL 画布生成。
+
+步骤 20 待 Windows 原生性能放行。`20-native-stderr.log` 记录了 `session_locked=true` 与 `display_off=true`，原生取证在采样前停止。唤醒后使用 `output/catcat-baseline/capture-20-native.mjs --candidate --laser-visuals` 补齐原生画面，再以 `output/catcat-baseline/compare-20.mjs` 补齐四个同窗场景。两种风格的追逐与步骤 03 行走基线配对，收尾与静止基线配对。通过后勾选步骤 20，再接入步骤 21。
+
 ## 最终验收
 
 完成下列三个步骤，记录证据后才可标记计划完成。
