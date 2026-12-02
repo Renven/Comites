@@ -1163,7 +1163,7 @@ export class CatAppearance {
     }
   }
 
-  update(dt, {position, velocity, heading, angularVelocity = 0, size, speed = 1.25, sprinting = false, gesture = {}, motionPose = {}, idle = false, idleActionsAllowed, deferMatrixWorld = false}) {
+  update(dt, {position, velocity, heading, angularVelocity = 0, size, speed = 1.25, sprinting = false, gesture = {}, motionPose = {}, idle = false, idleActionsAllowed, laserChase, deferMatrixWorld = false}) {
     this.size = size;
     this.heading = heading;
     if (!this.active) return;
@@ -1174,7 +1174,10 @@ export class CatAppearance {
     this.clock += stepDt;
     if (stepDt > 0 && idleActionsAllowed !== undefined) this.updateIdleActions(stepDt, idleActionsAllowed);
     this.advanceAction(stepDt);
-    const patrolWeight = 1 - this.actionBlend;
+    const patrolWeight = laserChase ? 0 : 1 - this.actionBlend;
+    const locking = laserChase?.phase === 'lock';
+    const stalk = locking ? smoothstep(0.06, 0.55, laserChase.phaseTime) : laserChase ? 0.58 : 0;
+    const wiggle = locking ? Math.sin(laserChase.phaseTime * 24) * smoothstep(0.2, 0.46, laserChase.phaseTime) : 0;
 
     this.root.position.set(position.x, 0, position.z);
     this.root.scale.setScalar(size);
@@ -1217,19 +1220,22 @@ export class CatAppearance {
     const arch = stretch > 0 && phase === 'exit' ? Math.sin(Math.PI * progress) ** 2 : 0;
     const tremble = stretch > 0 && phase === 'hold'
       ? Math.sin(progress * TAU * 4) * Math.sin(progress * Math.PI) : 0;
-    const sitBlend = this.sitBlend * (1 - stretch);
-    rig.chestPivot.rotation.x = -0.16 * stretch + 0.12 * arch + 0.012 * tremble + 0.08 * loaf;
-    rig.pelvisPivot.rotation.x = 0.13 * stretch - 0.10 * arch - 0.08 * loaf;
+    const sitBlend = this.sitBlend * (1 - stretch) * (1 - stalk);
+    rig.chestPivot.rotation.x = -0.16 * stretch + 0.12 * arch + 0.012 * tremble + 0.08 * loaf - 0.11 * stalk;
+    rig.pelvisPivot.rotation.x = 0.13 * stretch - 0.10 * arch - 0.08 * loaf + 0.04 * stalk;
+    rig.pelvisPivot.rotation.y = wiggle * 0.12;
     rig.torsoMesh.morphTargetInfluences[0] = stretch;
     rig.torsoMesh.morphTargetInfluences[1] = arch + 0.70 * loaf;
-    rig.chestCore.scale.y = (cfg.isCute ? 20 : 18.5) * (1 - (cfg.isCute ? 0.23 : 0.04) * stretch - 0.28 * loaf - 0.18 * lick);
+    rig.chestCore.scale.y = (cfg.isCute ? 20 : 18.5) * (1 - (cfg.isCute ? 0.23 : 0.04) * stretch - 0.28 * loaf - 0.18 * lick - 0.32 * stalk);
+    rig.torsoMesh.scale.y = cfg.torsoScale[1] * (1 - 0.11 * stalk);
 
     // ── Body Bounce, Lean, Spine Flex & Breathing ──
     const breath = Math.sin(this.clock * 2.3) * 0.85;
     const walkBob = Math.abs(Math.sin(this.walkPhase)) * cfg.bounceAmp * this.speedBlend;
     const gallopArc = Math.sin(this.walkPhase) * 3.8 * this.sprintBlend;
     const sitDrop = sitBlend * cfg.sitDropY;
-    const bodyHeight = cfg.torsoY + walkBob + gallopArc + breath - sitDrop;
+    const bodyHeight = lerp(cfg.torsoY + walkBob + gallopArc + breath - sitDrop,
+      cfg.torsoScale[1] * 0.88 + walkBob + gallopArc, stalk);
 
     rig.bodyPivot.position.set(
       (gesture.leanX || 0) * 0.45 * patrolWeight,
@@ -1245,21 +1251,23 @@ export class CatAppearance {
     const walkRoll = Math.sin(this.walkPhase) * 0.045 * this.speedBlend * (1 - this.sprintBlend * 0.6);
 
     rig.bodyPivot.rotation.set(
-      lerp(walkPitch + sitPitch + motionPitch, -0.25, stretch) * (1 - loaf) + (gesture.bodyPitch || 0) * 0.65 * patrolWeight,
+      lerp(walkPitch + sitPitch + motionPitch, -0.25, stretch) * (1 - loaf) + (gesture.bodyPitch || 0) * 0.65 * patrolWeight - 0.10 * stalk,
       0,
-      turnRoll + walkRoll + (gesture.bodyRoll || 0) * 0.5 * patrolWeight,
+      turnRoll + walkRoll + (gesture.bodyRoll || 0) * 0.5 * patrolWeight + wiggle * 0.032,
       'YXZ',
     );
 
     // ── Expressive Head Stabilization, Curiosity Looks & Turn Lead ──
-    const targetHeadYaw = clamp((gesture.headYaw || 0) * 1.35 * patrolWeight + this.turnSmooth * 0.12 - lickSide * lick * 0.27, -0.78, 0.78);
+    const targetAngle = laserChase ? heading - Math.atan2(position.x - laserChase.target.x, position.z - laserChase.target.z) : 0;
+    const looking = laserChase ? Math.atan2(Math.sin(targetAngle), Math.cos(targetAngle)) : 0;
+    const targetHeadYaw = clamp((gesture.headYaw || 0) * 1.35 * patrolWeight + this.turnSmooth * 0.12 - lickSide * lick * 0.27 - looking, -0.78, 0.78);
     this.headYaw = lerp(this.headYaw, targetHeadYaw, 1 - Math.exp(-stepDt * 11));
     this.gazeYaw = lerp(this.gazeYaw, targetHeadYaw, 1 - Math.exp(-stepDt * 28));
     const headYaw = this.headYaw;
     const idleScan = Math.sin(this.clock * 2.1) * 0.035 * (1 - this.speedBlend) * clamp(1 - Math.abs(targetHeadYaw) / 0.16, 0, 1);
     const eyeYaw = clamp(this.gazeYaw - headYaw + idleScan, -0.12, 0.12);
     for (const eye of rig.eyeballs) eye.rotation.y = eyeYaw;
-    const attention = Math.max(this.sprintBlend, Math.min(0.6, Math.abs(this.gazeYaw) * 0.8));
+    const attention = Math.max(laserChase ? 0.90 : 0, this.sprintBlend, Math.min(0.6, Math.abs(this.gazeYaw) * 0.8));
     rig.pupilAxes.value.set(lerp(rig.restingPupil.x, cfg.isCute ? 0.54 : 0.46, attention) * (1 - 0.18 * loaf),
       lerp(rig.restingPupil.y, 0.55, attention) * (1 - 0.12 * loaf));
     const headPitch = clamp((gesture.headPitch || 0) * 1.15 * patrolWeight - sitPitch * 0.78 + Math.sin(this.clock * 1.4) * 0.025, -0.45, 0.42);
@@ -1270,7 +1278,7 @@ export class CatAppearance {
       cfg.headOrigin[2] - cfg.frontHip[2] + sitBlend * 5.0 - 4.5 * lick,
     );
     rig.headPivot.rotation.set(headPitch, headYaw, headRoll, 'YXZ');
-    rig.headPivot.rotation.x += 0.06 * stretch + 0.32 * loaf - 0.34 * lick - 0.07 * lickStroke;
+    rig.headPivot.rotation.x += 0.06 * stretch + 0.32 * loaf - 0.34 * lick - 0.07 * lickStroke - 0.18 * stalk;
     rig.headPivot.rotation.z += lickSide * lick * 0.07;
     rig.tongue.visible = lickStroke > 0.065;
     if (rig.tongue.visible) {
@@ -1322,7 +1330,7 @@ export class CatAppearance {
       const sprintPin = this.sprintBlend * 0.22;
       const curiousSwivel = headYaw * 0.16;
       ear.pivot.rotation.set(
-        ear.baseRot.x - sprintPin * 0.6 + earKick * 0.4 - 0.09 * arch,
+        ear.baseRot.x - sprintPin * 0.6 + earKick * 0.4 - 0.09 * arch - 0.11 * stalk,
         ear.baseRot.y + curiousSwivel,
         ear.baseRot.z - ear.side * (sprintPin + earKick),
         'YXZ',
@@ -1385,6 +1393,12 @@ export class CatAppearance {
         this.poseLeg(leg, this.ik.axis.set(x, cfg.pawScale[1] * 0.65, hip[2] + reach), stretch + loafPaws);
       }
     }
+    if (locking && stalk > 0) {
+      for (const leg of rig.legs) {
+        const hip = leg.front ? cfg.frontHip : cfg.rearHip;
+        this.poseLeg(leg, this.ik.axis.set(leg.side * hip[0], cfg.pawScale[1] * 0.65, hip[2] + (leg.front ? -4 : 3)), stalk);
+      }
+    }
     if (lick > 0) {
       const {axis, target} = this.ik;
       const [pawWidth, pawHeight, pawLength] = cfg.pawScale;
@@ -1410,7 +1424,7 @@ export class CatAppearance {
       lerp(cfg.tailRestLift, cfg.tailWalkLift, this.speedBlend),
       0.16,
       this.sprintBlend,
-    ) * (1 - this.sitBlend * 0.65);
+    ) * (1 - this.sitBlend * 0.65) * (1 - 0.74 * stalk);
     const swayRate = lerp(1.6, 3.6, this.speedBlend);
     const swayAmp = lerp(0.11, 0.18, this.sitBlend) + this.speedBlend * 0.06;
 

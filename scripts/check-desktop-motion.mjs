@@ -70,6 +70,11 @@ if (process.argv.includes('--cat-laser-point')) {
   process.exit(0);
 }
 
+if (process.argv.includes('--cat-laser-chase')) {
+  checkLaserChase();
+  process.exit(0);
+}
+
 for (const [name, screens, mode, speed = 1.25] of [
   ['horizontal-roam', [screen(0, 0, 1440, 900), screen(1440, -180, 1920, 1080)], 'roam'],
   ['vertical-roam', [screen(0, 0, 1440, 900), screen(-300, -1080, 1920, 1080)], 'roam'],
@@ -439,4 +444,73 @@ function checkLaserPoint() {
     }
   }
   console.log(JSON.stringify({scenario: 'cat-laser-point', reusedMeshes: 1, viewport: [384, 384]}));
+}
+
+function checkLaserChase() {
+  const {display, bounds, project, track, place, step, behavior} = laserDesktop();
+  const {workArea} = display;
+  const edge = {x: workArea.x + workArea.width - 56, y: workArea.y + workArea.height - 56};
+  const center = {x: workArea.x + workArea.width / 2, y: workArea.y + workArea.height / 2};
+  for (const pet of ['cat-realistic', 'cat-cute']) {
+    spider.setPet(pet);
+    const cat = spider.catAppearance;
+    const rig = cat.rigs[cat.style];
+    for (const [start, heading] of [[center, Math.PI * 0.62], [edge, -Math.PI * 0.74]]) {
+      place(start);
+      spider.motion.heading = heading;
+      cat.headYaw = cat.gazeYaw = 0;
+      const before = spider.position.clone();
+      assert(spider.startLaserChase());
+      step();
+      assert.ok(Math.abs(cat.gazeYaw) > Math.abs(cat.headYaw));
+      assert.ok(rig.pupilAxes.value.x > rig.restingPupil.x);
+      assert.equal(spider.motion.heading, heading);
+      let changedSides = 0, previousWiggle = null;
+      const hops = new Set(), phases = new Set();
+      const dot = spider.scene.getObjectByName('cat-laser-dot');
+      for (let i = 0; i < 840 && spider.laserChase; i++) {
+        const chase = spider.laserChase;
+        phases.add(chase.phase);
+        hops.add(chase.hop);
+        if (chase.phase === 'lock') {
+          assert.ok(spider.position.distanceTo(before) < 0.001);
+          const wiggle = Math.sign(rig.pelvisPivot.rotation.y);
+          if (wiggle && previousWiggle !== null && wiggle !== previousWiggle) changedSides++;
+          if (wiggle) previousWiggle = wiggle;
+        }
+        const viewport = track();
+        assert.deepEqual([viewport.width, viewport.height], [384, 384]);
+        assert(contains(workArea, project(spider.position)));
+        if (dot.visible) assert(contains(workArea, project(dot.position)) && contains(viewport, project(dot.position)));
+        const previous = spider.position.clone();
+        step();
+        assert.equal(spider.motion.skid, null);
+        assert(spider.position.distanceTo(previous) < 5);
+      }
+      assert.equal(spider.laserChase, null);
+      assert.equal(dot.visible, false);
+      assert.equal(spider.state.mode, 'observe');
+      assert.ok(spider.position.distanceTo(before) > 20);
+      assert.ok(changedSides >= 2);
+      assert.ok(phases.has('lock') && phases.has('chase'));
+      assert.deepEqual([...hops], [0, 1, 2]);
+    }
+    for (const intent of ['walk', 'sprint', 'avoid']) {
+      place(center);
+      assert(spider.startLaserChase());
+      for (let i = 0; i < 100; i++) step();
+      if (intent === 'avoid') assert(behavior.avoid(center));
+      else spider.commandMove({clientX: center.x - bounds.x - 190, clientY: center.y - bounds.y, button: 0}, intent === 'sprint');
+      step();
+      assert.equal(spider.laserChase, null);
+      assert.equal(spider.scene.getObjectByName('cat-laser-dot').visible, false);
+      assert.equal(behavior.manualSource, intent === 'avoid' ? 'avoid' : 'user');
+      for (let i = 0; i < 400 && behavior.manualActive; i++) {
+        step();
+        assert.equal(spider.motion.skid, null);
+      }
+      assert.equal(behavior.manualActive, false, `${intent} gap ${spider.position.distanceTo(spider.goal)}, phase ${spider.motion.phase}`);
+    }
+  }
+  console.log(JSON.stringify({scenario: 'cat-laser-chase', styles: 2, hops: 3, viewport: [384, 384]}));
 }

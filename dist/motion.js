@@ -32,18 +32,19 @@ export class MechanicalMotion {
  }
  land(sign=1){this.contactAge=0;this.contactSign=sign;this.contactEnergy=1;}
  setPhase(phase){if(this.phase!==phase){this.phase=phase;this.age=0;}}
- tick(dt,{goal,moving,size,speed,mode='roam',skidLimit=Infinity,sprint=false,preciseArrival=false}){
+ tick(dt,{goal,moving,size,speed,mode='roam',skidLimit=Infinity,sprint=false,preciseArrival=false,allowSkid=true}){
   if(dt<=0)return;
   this.clock+=dt;this.age+=dt;this.contactAge+=dt;
   const scale=size/1.5,delta=goal.clone().sub(this.position).setY(0),distance=delta.length();
-  const precise=preciseArrival&&sprint,stopRadius=(precise?2:25)*scale;
+  const precise=preciseArrival&&(sprint||!allowSkid),stopRadius=(precise?2:25)*scale;
   if(this.arrivedGoal&&!this.isAtGoal(goal,size))this.arrivedGoal=null;
   this.previousPosition.copy(this.position);this.previousVelocity.copy(this.velocity);
-  if(this.skid&&(!moving||goal.distanceTo(this.skid.goal)>30*scale||size!==this.skid.size)){
+  if(this.skid&&(!allowSkid||!moving||goal.distanceTo(this.skid.goal)>30*scale||size!==this.skid.size)){
    this.skid=null;this.skidArmed=true;this.setPhase('charge');
   }
   if(!this.skid&&distance>140*scale)this.skidArmed=true;
-  const needsMove=moving&&distance>stopRadius&&!this.isAtGoal(goal,size);
+  const reached=distance<=stopRadius+(!allowSkid&&precise?1e-6:0);
+  const needsMove=moving&&!reached&&!this.isAtGoal(goal,size);
   const incoming=this.velocity.length();
   const aligned=incoming>0&&distance>0?this.velocity.dot(delta)/(incoming*distance):0;
   // Ordinary walking stops normally. Explicit dashes also permit a small skid
@@ -54,7 +55,7 @@ export class MechanicalMotion {
   // distance and forward recovery before the destination instead of after it.
   const skidStart=precise?incoming*incoming/(12500*scale)+recoveryDistance+incoming*.035
     :25*scale+incoming*.085;
-  if(!this.skid&&this.skidArmed&&needsMove&&kineticArrival&&aligned>.97&&
+  if(allowSkid&&!this.skid&&this.skidArmed&&needsMove&&kineticArrival&&aligned>.97&&
     (this.phase==='charge'||this.phase==='brake')&&distance<skidStart){
    const overrun=precise?0:Math.min(Math.max((incoming/scale)**2/12500*scale,sprint?18*scale:0),Math.max(0,skidLimit));
    if(precise||overrun>3*scale){
@@ -98,6 +99,7 @@ export class MechanicalMotion {
   // Very short dashes may not enter a slide; keep their last integration step
   // inside the destination rather than stepping past it and turning back.
   if(precise&&aligned>.97)pace=Math.min(pace,Math.max(0,distance-stopRadius)/dt);
+  if(!allowSkid&&precise&&moving&&reached&&pace===0&&!this.arrivedGoal)this.arrivedGoal=goal.clone();
   // Translation follows the nose; a reversal gathers feet instead of skating sideways.
   this.velocity.copy(forward).multiplyScalar(pace);
   this.position.addScaledVector(this.velocity,dt);

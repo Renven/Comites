@@ -126,7 +126,7 @@ for(const side of [-1,1])for(let row=0;row<4;row++){
 const appearance=createOrganicAppearance(scene,body,legs);
 
 const raycaster=new THREE.Raycaster(),floor=new THREE.Plane(V(0,1,0),0);
-let laserDot;
+let laserDot,laserChase=null;
 export function setLaserDot(target){
  target=target&&laserTarget(target);
  if(!target){if(laserDot)laserDot.visible=false;return null;}
@@ -145,6 +145,53 @@ function laserTarget(world){
  if(window.__spiderDesktop)return window.__spiderDesktop.laserTarget(world);
  const point=world.clone().project(camera);
  return boundedPoint((1+point.x)*width/2,(1-point.y)*height/2);
+}
+function moveLaserPoint(chase){
+ const angle=motion.heading+[.58,-.68,.52][chase.hop];
+ const distance=(chase.hop===0?125:110)*state.size;
+ for(const offset of [0,Math.PI/2,-Math.PI/2,Math.PI]){
+  const direction=angle+offset;
+  const probe=position.clone().addScaledVector(V(-Math.sin(direction),0,-Math.cos(direction)),distance);
+  const bounded=laserTarget(probe);
+  if(bounded&&position.distanceToSquared(bounded)>distance*distance*.20){
+   chase.target=setLaserDot(bounded);
+   return Boolean(chase.target);
+  }
+ }
+ return false;
+}
+export function startLaserChase(){
+ if(laserChase||state.pet==='spider'||state.paused||systemSuspended
+   ||sprinting||time<clickUntil||window.__spiderDesktop?.manualActive)return false;
+ const chase={phase:'lock',phaseTime:0,elapsed:0,hop:0,target:null,returnGoal:goal.clone()};
+ if(!moveLaserPoint(chase))return false;
+ laserChase=chase;
+ catAppearance.cancelAction();
+ motion.wake();
+ return true;
+}
+export function cancelLaserChase(){
+ if(!laserChase)return false;
+ goal.copy(laserChase.returnGoal);
+ laserChase=null;
+ setLaserDot(null);
+ motion.wake();
+ return true;
+}
+function advanceLaserChase(dt){
+ const chase=laserChase;
+ if(!chase||dt<=0)return;
+ chase.elapsed+=dt;
+ chase.phaseTime+=dt;
+ if(chase.elapsed>6){cancelLaserChase();return;}
+ if(chase.phase==='lock'&&chase.phaseTime>=.76&&velocity.lengthSq()<=1){
+  chase.phase='chase';chase.phaseTime=0;
+ }
+ const reach=20*state.size;
+ if(chase.phase==='chase'&&position.distanceToSquared(chase.target)<=reach*reach){
+  chase.hop++;
+  if(chase.hop===3||!moveLaserPoint(chase))cancelLaserChase();
+ }
 }
 function screenPoint(x,y){raycaster.setFromCamera(new THREE.Vector2(x/width*2-1,1-y/height*2),camera);return raycaster.ray.intersectPlane(floor,V())||V();}
 function boundedPoint(x,y){if(window.__spiderDesktop)return window.__spiderDesktop.boundedPoint(x,y);const margin=Math.min(width*.22,110*state.size);return screenPoint(clamp(x,margin,width-margin),clamp(y,100+margin*.4,height-70-margin*.5));}
@@ -194,28 +241,40 @@ function skidRoom(target,velocity,size){
 function updateMotion(dt){
  const desktopManual=!!window.__spiderDesktop?.manualActive;
  const manual=time<clickUntil||sprinting||desktopManual;
- const autonomous=state.mode==='roam'&&!manual;
+ if(laserChase&&manual)cancelLaserChase();
+ advanceLaserChase(dt);
+ const chase=laserChase;
+ const isCat=state.pet!=='spider';
+ const autonomous=state.mode==='roam'&&!manual&&!chase;
  const settled=!motion.arriving&&velocity.length()<8*state.size/1.5&&(motion.isAtGoal(goal,state.size)||position.distanceTo(goal)<30*state.size/1.5);
  const delta=goal.clone().sub(position),wanted=Math.atan2(-delta.x,-delta.z);
  const headingError=Math.atan2(Math.sin(wanted-motion.heading),Math.cos(wanted-motion.heading));
  const idle=!autonomous&&!desktopManual&&velocity.length()<.01&&(state.mode==='observe'||settled);
- const decision=patrol.tick(dt,{enabled:autonomous,settled,idle,arriving:motion.arriving,headingError});
- if(state.mode==='roam'){
-  if(decision.requestMove)chooseGoal();
- } else if(state.mode==='follow'){
-  if(lastPointer>0)goal.copy(pointer);
+ if(chase){
+  goal.copy(chase.phase==='chase'?chase.target:position);
+ }else{
+  const decision=patrol.tick(dt,{enabled:autonomous,settled,idle,arriving:motion.arriving,headingError});
+  if(state.mode==='roam'){
+   if(decision.requestMove)chooseGoal();
+  }else if(state.mode==='follow'&&lastPointer>0)goal.copy(pointer);
   else goal.copy(position);
- } else goal.copy(position);
- if(manual&&(state.mode!=='observe'||desktopManual))goal.copy(clickGoal);
- const desktopGoal=window.__spiderDesktop?.updateGoal({autonomous,manual});
- if(desktopGoal)goal.copy(desktopGoal);
+  if(manual&&(state.mode!=='observe'||desktopManual))goal.copy(clickGoal);
+  const desktopGoal=window.__spiderDesktop?.updateGoal({autonomous,manual});
+  if(desktopGoal)goal.copy(desktopGoal);
+ }
  // A desktop command temporarily permits movement without changing the
  // selected mode. Observe resumes as soon as the manual route finishes.
- const moving=state.mode!=='observe'||!!window.__spiderDesktop?.manualActive;
- const s=state.size,driveSpeed=sprinting?maxSprintSpeed:state.speed*(autonomous?patrol.travelFactor:1),gesture=patrol.pose;
+ const pursuing=chase?.phase==='chase';
+ const moving=chase?pursuing:state.mode!=='observe'||!!window.__spiderDesktop?.manualActive;
+ const s=state.size,driveSpeed=pursuing?1.7:sprinting?maxSprintSpeed:state.speed*(autonomous?patrol.travelFactor:1),gesture=patrol.pose;
  const previousHeading=motion.heading,previousRoot=position.clone();
- motion.tick(dt,{goal,moving,size:s,speed:driveSpeed,mode:sprinting?'sprint':state.mode,sprint:sprinting,skidLimit:skidRoom(goal,velocity,s),preciseArrival:sprinting&&!!window.__spiderDesktop?.preciseArrival});
- const isCat=state.pet!=='spider';
+ if(chase?.phase==='lock'&&chase.phaseTime>.18){
+  const targetHeading=Math.atan2(position.x-chase.target.x,position.z-chase.target.z);
+  const turn=targetHeading-motion.heading;
+  motion.heading+=clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-dt*3.1,dt*3.1);
+ }
+ motion.tick(dt,{goal,moving,size:s,speed:driveSpeed,mode:sprinting?'sprint':state.mode,sprint:sprinting,
+  allowSkid:!isCat,skidLimit:isCat?0:skidRoom(goal,velocity,s),preciseArrival:pursuing||sprinting&&!!window.__spiderDesktop?.preciseArrival});
  const requested=motion.heading-previousHeading;
  const allowed=isCat?requested:supportTurn(legs,position,previousHeading,requested);
  motion.heading=previousHeading+allowed;motion.appliedAngularVelocity=dt>0?allowed/dt:0;
@@ -233,9 +292,9 @@ function updateMotion(dt){
  for(const l of legs)l.hip.position.copy(l.localHip).applyMatrix4(body.matrixWorld);
  gait.tick(dt,position,heading,motion,s,driveSpeed,moving&&!motion.isAtGoal(goal,s)&&goal.distanceTo(position)>25*s/1.5);
  if(isCat){
-  const idleActionsAllowed=!manual&&!window.__spiderDesktop?.manualActive&&!motion.arriving
+  const idleActionsAllowed=!chase&&!manual&&!window.__spiderDesktop?.manualActive&&!motion.arriving
    &&velocity.lengthSq()<.0001&&(!moving||motion.isAtGoal(goal,s));
-  ensureCat().update(dt,{position,velocity,heading,angularVelocity:motion.appliedAngularVelocity,size:s,speed:driveSpeed,sprinting,gesture,motionPose:motion.pose,idle:idle||settled,idleActionsAllowed,deferMatrixWorld:true});
+  ensureCat().update(dt,{position,velocity,heading,angularVelocity:motion.appliedAngularVelocity,size:s,speed:driveSpeed,sprinting:sprinting||pursuing,gesture,motionPose:motion.pose,idle:idle||settled,idleActionsAllowed,laserChase:chase,deferMatrixWorld:true});
  }else{
   for(const l of legs)solveLeg(l,s);
   appearance.update(s,heading+gesture.bodyYaw,gesture);
@@ -390,6 +449,7 @@ function commandMove(event,fast=false){
  if(state.mode==='observe'&&!window.__spiderDesktop)setMode('roam');
  const destination=boundedPoint(event.clientX,event.clientY);
  if(window.__spiderDesktop?.manualCommand(destination)===false)return;
+ cancelLaserChase();
  sprinting=fast;
  clickGoal.copy(destination);clickUntil=time+6;restUntil=0;motion.wake();
  const ripple=document.createElement('div');Object.assign(ripple.style,{position:'fixed',left:event.clientX+'px',top:event.clientY+'px',width:'28px',height:'28px',border:'1px solid var(--accent)',borderRadius:'50%',pointerEvents:'none',transform:'translate(-50%,-50%)'});document.body.append(ripple);
@@ -401,6 +461,7 @@ function setPet(pet){
  const next=PET_TYPES.has(pet)?pet:'spider';
  const wasCat=state.pet!=='spider',isCat=next!=='spider';
  if(state.pet!==next){
+  cancelLaserChase();
   // Keep the companion anchored at the exact same screen pixel when changing camera pitch.
   const screenNdc=position.clone().project(camera);
   const goalNdc=goal.clone().project(camera);
@@ -452,6 +513,7 @@ window.addEventListener('keydown',e=>{if(e.code==='Space'&&!['INPUT','BUTTON'].i
 document.addEventListener('visibilitychange',()=>{last=performance.now();});
 window.__spider={state,legs,position,velocity,goal,renderer,camera,scene,motion,gait,appearance,patrol,setPet,
  get catAppearance(){return catAppearance;},
+ get laserChase(){return laserChase;},startLaserChase,cancelLaserChase,
  commandMove,
  cancelManual(){sprinting=false;clickUntil=0;motion.skid=null;skidEffects.age=1;
   window.__spiderDesktop?.cancelManual();
