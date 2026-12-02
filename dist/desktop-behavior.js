@@ -4,10 +4,10 @@ import {DesktopNavigator, chooseFleeTarget, nearestScreen, clampPoint, contains,
 // Desktop routing supplies destinations; the v18 patrol and motion controller
 // retain ownership of observation, manual commands and the entire skid sequence.
 export class DesktopBehavior {
-  constructor(spider, screens, wholeScreen, project, unproject, desktop, allowCrossScreen = true) {
+  constructor(spider, screens, wholeScreen, project, unproject, desktop, allowCrossScreen = true, getViewport) {
     // A single-screen navigator cannot generate cross-screen patrol or follow routes.
     const allowedScreens = allowCrossScreen ? screens : [screens[nearestScreen(screens, project(spider.position))]];
-    Object.assign(this, {spider, screens: allowedScreens, wholeScreen, project, unproject, desktop, allowCrossScreen});
+    Object.assign(this, {spider, screens: allowedScreens, wholeScreen, project, unproject, desktop, allowCrossScreen, getViewport});
     this.navigator = new DesktopNavigator(allowedScreens, wholeScreen);
     this.pointer = null;
     this.routing = false;
@@ -31,6 +31,21 @@ export class DesktopBehavior {
   boundedPoint(x, y) {
     const point = {x: x + this.desktop.x, y: y + this.desktop.y};
     return this.unproject(clampPoint(this.area(point), point, 110 * this.spider.state.size));
+  }
+
+  laserTarget(world) {
+    const viewport = this.getViewport?.();
+    if (!viewport) return null;
+    const area = this.area(this.project(this.spider.position));
+    const margin = Math.min(110 * this.spider.state.size, Math.min(area.width, area.height) * 0.22);
+    // Leave space for the pet's silhouette and for the next native placement.
+    const left = Math.max(area.x + margin, viewport.x + 20);
+    const top = Math.max(area.y + margin, viewport.y + 20);
+    const right = Math.min(area.x + area.width - margin, viewport.x + viewport.width - 20);
+    const bottom = Math.min(area.y + area.height - margin, viewport.y + viewport.height - 20);
+    if (left >= right || top >= bottom) return null;
+    const point = this.project(world);
+    return this.unproject({x: Math.max(left, Math.min(right, point.x)), y: Math.max(top, Math.min(bottom, point.y))});
   }
 
   chooseGoal(kind) {

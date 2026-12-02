@@ -30,7 +30,7 @@ let seed = 123456;
 Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
 const originalError = console.error;
 console.error = () => {};
-await import('../dist/app.js');
+const {setLaserDot} = await import('../dist/app.js');
 console.error = originalError;
 const spider = window.__spider;
 const ray = new Raycaster();
@@ -62,6 +62,11 @@ const screen = (x, y, width, height) => ({frame: {x, y, width, height}, workArea
 
 if (process.argv.includes('--cat-idle-priority')) {
   checkCatIdlePriority();
+  process.exit(0);
+}
+
+if (process.argv.includes('--cat-laser-point')) {
+  checkLaserPoint();
   process.exit(0);
 }
 
@@ -368,4 +373,70 @@ function checkCatIdlePriority() {
     }
   }
   console.log(JSON.stringify({scenario: 'cat-idle-action-input-priority', styles: 2, commands: ['walk', 'sprint', 'avoid']}));
+}
+
+function laserDesktop() {
+  const display = screen(-1240, -200, 1440, 900);
+  const bounds = desktopBounds([display]);
+  globalThis.innerWidth = bounds.width;
+  globalThis.innerHeight = bounds.height;
+  listeners.get('resize')();
+  spider.state.size = 0.5;
+  spider.state.mode = 'observe';
+  const project = world => {
+    const p = world.clone().project(spider.camera);
+    return {x: bounds.x + (p.x + 1) * bounds.width / 2, y: bounds.y + (1 - p.y) * bounds.height / 2};
+  };
+  const unproject = point => {
+    ray.setFromCamera(new Vector2((point.x - bounds.x) / bounds.width * 2 - 1,
+      1 - (point.y - bounds.y) / bounds.height * 2), spider.camera);
+    return ray.ray.intersectPlane(floor, new Vector3());
+  };
+  let viewport;
+  const behavior = new DesktopBehavior(spider, [display], false, project, unproject, bounds, true, () => viewport);
+  window.__spiderDesktop = behavior;
+  const track = () => viewport = chooseViewport(measure(bounds), viewport, project(spider.position), spider.state.size);
+  const place = point => {
+    spider.cancelManual();
+    spider.position.copy(unproject(point));
+    spider.goal.copy(spider.position);
+    spider.velocity.set(0, 0, 0);
+    step();
+    step();
+    viewport = undefined;
+    track();
+  };
+  const step = () => {timestamp += 1000 / 120; frame(timestamp);};
+  spider.renderer.render = track;
+  return {display, bounds, project, unproject, behavior, track, place, step};
+}
+
+function checkLaserPoint() {
+  const {display, bounds, project, unproject, track, place} = laserDesktop();
+  let reusable;
+  for (const style of ['cat-realistic', 'cat-cute']) {
+    spider.setPet(style);
+    place({x: display.workArea.x + display.workArea.width - 65, y: display.workArea.y + display.workArea.height - 65});
+    const before = measure(bounds), viewport = track();
+    assert.deepEqual([viewport.width, viewport.height], [384, 384]);
+    for (const offset of [-2500, 2500, -2500]) {
+      const target = setLaserDot(unproject({x: offset, y: 2000}));
+      const node = spider.scene.getObjectByName('cat-laser-dot');
+      reusable ??= node;
+      assert.equal(node, reusable);
+      assert.equal(node.visible, true);
+      assert.equal(node.castShadow, false);
+      assert.equal(node.receiveShadow, false);
+      assert.ok(Math.abs(target.y) < 1e-8);
+      assert.equal(node.position.y, 0.16);
+      assert(contains(display.workArea, project(node.position)));
+      assert(contains(viewport, project(node.position)));
+      assert.deepEqual(measure(bounds), before);
+      assert.deepEqual(track(), viewport);
+      setLaserDot(null);
+      assert.equal(node.visible, false);
+      assert.deepEqual(track(), viewport);
+    }
+  }
+  console.log(JSON.stringify({scenario: 'cat-laser-point', reusedMeshes: 1, viewport: [384, 384]}));
 }

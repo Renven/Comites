@@ -175,7 +175,7 @@ async function readCursor() {
 }
 
 function installBehavior() {
-  behavior = new DesktopBehavior(spider, screens, settings.wholeScreen, project, worldPoint, bounds, settings.allowCrossScreen);
+  behavior = new DesktopBehavior(spider, screens, settings.wholeScreen, project, worldPoint, bounds, settings.allowCrossScreen, () => viewport);
   frame.contentWindow.__spiderDesktop = behavior;
   if (settings.mode === 'roam' && !spider.sprinting && !spider.motion.arriving) {
     spider.goal.copy(behavior.chooseGoal(spider.patrol.leg));

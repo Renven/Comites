@@ -64,6 +64,18 @@ test('transforms, edited hair vertices and newly visible geometry update the mea
   assert(measure(desktop).width > visible.width);
 });
 
+test('a marked laser dot cannot extend measured content or its shadows', () => {
+  const {scene, measure} = setup();
+  const original = measure(desktop);
+  const laser = new Mesh(new BoxGeometry(6, 0.2, 6), new MeshBasicMaterial());
+  laser.position.set(1800, 0.16, 1100);
+  laser.castShadow = true;
+  scene.add(laser);
+  assert.ok(measure(desktop).width > original.width);
+  laser.userData.ignoreViewportBounds = true;
+  assert.deepEqual(measure(desktop), original);
+});
+
 test('crop follows the posed vertices and their shadows when a bone moves', () => {
   const {scene, project, measure} = setup();
   const geometry = new BufferGeometry();

@@ -126,6 +126,26 @@ for(const side of [-1,1])for(let row=0;row<4;row++){
 const appearance=createOrganicAppearance(scene,body,legs);
 
 const raycaster=new THREE.Raycaster(),floor=new THREE.Plane(V(0,1,0),0);
+let laserDot;
+export function setLaserDot(target){
+ target=target&&laserTarget(target);
+ if(!target){if(laserDot)laserDot.visible=false;return null;}
+ if(!laserDot){
+  laserDot=new THREE.Mesh(new THREE.CircleGeometry(3.2,16).rotateX(-Math.PI/2),
+   new THREE.MeshBasicMaterial({color:0xff3946,toneMapped:false,depthWrite:false}));
+  laserDot.name='cat-laser-dot';
+  laserDot.userData.ignoreViewportBounds=true;
+  scene.add(laserDot);
+ }
+ laserDot.position.set(target.x,.16,target.z);
+ laserDot.visible=true;
+ return target;
+}
+function laserTarget(world){
+ if(window.__spiderDesktop)return window.__spiderDesktop.laserTarget(world);
+ const point=world.clone().project(camera);
+ return boundedPoint((1+point.x)*width/2,(1-point.y)*height/2);
+}
 function screenPoint(x,y){raycaster.setFromCamera(new THREE.Vector2(x/width*2-1,1-y/height*2),camera);return raycaster.ray.intersectPlane(floor,V())||V();}
 function boundedPoint(x,y){if(window.__spiderDesktop)return window.__spiderDesktop.boundedPoint(x,y);const margin=Math.min(width*.22,110*state.size);return screenPoint(clamp(x,margin,width-margin),clamp(y,100+margin*.4,height-70-margin*.5));}
 function safeGoal(){
@@ -242,6 +262,11 @@ function drawCompatible(ctx,dpr){
   appearance.draw(ctx,dpr,width,height,camera,state,position);
  }
  skidEffects.draw(ctx,dpr,width,height,camera,state);
+ if(laserDot?.visible){
+  const dot=laserDot.position.clone().project(camera);
+  ctx.save();ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#ff3946';ctx.beginPath();
+  ctx.ellipse((dot.x+1)*width/2,(1-dot.y)*height/2,3.2,2.4,0,0,Math.PI*2);ctx.fill();ctx.restore();
+ }
 }
 
 let catAppearance=null;
