@@ -60,6 +60,7 @@ function worldPoint(point) {
 }
 
 function recoverPosition(point) {
+  spider.cancelPetActions();
   const screen = screens[nearestScreen(screens, point)];
   const target = clampPoint(settings.wholeScreen ? screen.frame : screen.workArea, point, 110 * settings.size);
   const world = worldPoint(target);
@@ -81,6 +82,8 @@ function apply(next) {
   const suspended = settings && (settings.paused || !settings.visible);
   if (settings && (settings.size !== next.size || settings.pet !== next.pet)) resetCrop = true;
   settings = next;
+  if (!settings.visible) spider?.cancelPetActions();
+  syncCursorPolling();
   if (reroute && spider) spider.cancelManual();
   if (crossingChanged && spider) {
     // Discard momentum and the old destination before locking the current display.
@@ -464,13 +467,22 @@ function stopPolling() {
   cancelRetry?.();
 }
 
+function syncCursorPolling() {
+  const follow = isActiveEpoch(runtimeEpoch) && settings?.visible && !settings.paused && settings.mode === 'follow';
+  if (follow && cursorTimer === null) cursorTimer = setInterval(readCursor, 1000 / 30);
+  if (!follow && cursorTimer !== null) {
+    clearInterval(cursorTimer);
+    cursorTimer = null;
+  }
+}
+
 function finishResume(epoch) {
   if (!isActiveEpoch(epoch)) return;
   runtimeEpoch = epoch;
   page.dispatchEvent(new page.defaultView.Event('visibilitychange'));
   clock.setRunning(Boolean(settings?.visible && !settings.paused));
   clock.setSystemSuspended(false, epoch, Boolean(settings?.visible));
-  cursorTimer = setInterval(readCursor, 1000 / 30);
+  syncCursorPolling();
   geometryTimer = setInterval(() => readLayout().catch(report), 2500);
 }
 
@@ -510,6 +522,7 @@ function applySystemSuspend({suspended, epoch}) {
   stopPolling();
   // Keep both continuous frames and redraws gated until the new layout is ready.
   clock?.setSystemSuspended(true, epoch);
+  if (suspended) spider?.cancelPetActions();
   if (!suspended) {
     releaseActivation?.();
     releaseActivation = null;

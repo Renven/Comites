@@ -45,23 +45,25 @@ test('the Tauri original waits for the snapshot, suspends its rAF, and keeps man
   const elements = new Map();
   function element(id) {
     if (!elements.has(id)) {
-      elements.set(id, {style: {}, classList: {toggle() {}}, addEventListener() {},
+      elements.set(id, {style: {}, events: new Map(), classList: {toggle() {}},
+        addEventListener(type, handler) { this.events.set(type, handler); },
         setAttribute() {}, append() {}});
     }
     return elements.get(id);
   }
 
   let deliver, resolveSnapshot, pagehide, disposed = false, serial = 0;
-  const frames = new Map();
+  const frames = new Map(), windowEvents = new Map(), documentEvents = new Map();
+  const modes = ['roam', 'follow', 'observe'].map(mode => Object.assign(element('mode-' + mode), {dataset: {mode}}));
   Object.assign(globalThis, {
     window: globalThis, self: globalThis, top: globalThis,
     innerWidth: 1363, innerHeight: 936, devicePixelRatio: 1,
     document: {
-      getElementById: element, querySelectorAll: () => [],
+      getElementById: element, querySelectorAll: selector => selector === '[data-mode]' ? modes : [],
       createElement: () => ({style: {}, addEventListener() {}, setAttribute() {}, getContext() { return null; }}),
-      addEventListener() {}, body: element('body'),
+      addEventListener(type, handler) { documentEvents.set(type, handler); }, body: element('body'), hidden: false,
     },
-    addEventListener(type, handler) { if (type === 'pagehide') pagehide = handler; },
+    addEventListener(type, handler) { windowEvents.set(type, handler); if (type === 'pagehide') pagehide = handler; },
     requestAnimationFrame(callback) { frames.set(++serial, callback); return serial; },
     cancelAnimationFrame(id) { frames.delete(id); },
     __TAURI__: {
@@ -159,6 +161,100 @@ test('the Tauri original waits for the snapshot, suspends its rAF, and keeps man
     animate(performance.now() + 100);
     assert.ok(app.diagnostics.frameCount - before >= 3);
     assert.equal(matrices.mock.callCount(), 2);
+  });
+
+  await t.test('both cat styles freeze every action on pause and clear it on lifecycle boundaries', t => {
+    const app = window.__spider;
+    let now = performance.now(), epoch = 4;
+    t.mock.method(performance, 'now', () => now);
+    const tick = (seconds = 0.05) => {
+      const [id, callback] = frames.entries().next().value;
+      frames.delete(id);
+      now += seconds * 1000;
+      callback(now);
+    };
+    const mode = value => element('mode-' + value).events.get('click')();
+    const pause = () => element('pause').events.get('click')();
+    const show = visible => {
+      document.hidden = !visible;
+      documentEvents.get('visibilitychange')();
+    };
+    const start = (pet, action) => {
+      app.setPet(pet);
+      mode('observe');
+      app.cancelManual();
+      app.position.set(0, 0, 0);
+      app.goal.copy(app.position);
+      app.velocity.set(0, 0, 0);
+      assert.equal(app.state.paused, false);
+      if (action === 'laser-chase') assert(app.startLaserChase());
+      else assert(app.catAppearance.startAction(action));
+      tick();
+      assert.ok(app.laserChase || app.catAppearance.action);
+    };
+    const progress = () => app.laserChase?.elapsed ?? app.catAppearance.action?.elapsed;
+    const assertCleared = rig => {
+      assert.equal(app.laserChase, null);
+      assert.ok(!app.scene.getObjectByName('cat-laser-dot')?.visible);
+      assert.equal(app.catAppearance.action, null);
+      assert.equal(app.catAppearance.idleActionSeconds, 0);
+      assert.deepEqual(rig.torsoMesh.morphTargetInfluences, [0, 0]);
+      assert.equal(rig.pelvisPivot.rotation.y, 0);
+      assert.equal(rig.tongue.visible, false);
+    };
+    show(true);
+    for (const pet of ['cat-realistic', 'cat-cute']) for (const action of ['stretch', 'loaf', 'lick', 'laser-chase']) {
+      start(pet, action);
+      const rig = app.catAppearance.rigs[app.catAppearance.style];
+      const pending = progress();
+      pause();
+      tick(0.2);
+      assert.equal(progress(), pending);
+      assert.equal(app.startLaserChase(), false);
+      pause();
+      tick();
+      assert.ok(progress() > pending && progress() - pending < 0.06);
+      mode('follow');
+      assertCleared(rig);
+
+      start(pet, action);
+      show(false);
+      assertCleared(rig);
+      assert.equal(app.startLaserChase(), false);
+      const hiddenFrame = app.diagnostics.frameCount;
+      tick(0.2);
+      assert.equal(app.diagnostics.frameCount, hiddenFrame);
+      show(true);
+      tick();
+      assert.equal(progress(), undefined);
+
+      start(pet, action);
+      app.setPet('spider');
+      assertCleared(rig);
+
+      start(pet, action);
+      windowEvents.get('resize')();
+      assertCleared(rig);
+
+      start(pet, action);
+      pause();
+      deliver({suspended: true, epoch: ++epoch});
+      assertCleared(rig);
+      assert.equal(frames.size, 0);
+      deliver({suspended: false, epoch: epoch - 1});
+      assert.equal(frames.size, 0);
+      now += 10000;
+      deliver({suspended: false, epoch: ++epoch});
+      assert.equal(frames.size, 1);
+      const before = app.diagnostics.frameCount;
+      tick();
+      assert.equal(app.state.paused, true);
+      assert.equal(app.diagnostics.frameCount, before);
+      pause();
+      tick();
+      assert.ok(app.diagnostics.frameCount - before <= 6);
+      assert.equal(progress(), undefined);
+    }
   });
 
   pagehide();

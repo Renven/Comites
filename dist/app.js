@@ -165,10 +165,11 @@ function syncLaserButton(){
  const button=$('laserChase');
  if(!button)return;
  button.hidden=state.pet==='spider';
- button.disabled=button.hidden||state.paused||systemSuspended||Boolean(laserChase);
+ button.disabled=button.hidden||state.paused||isPageHidden()||systemSuspended||Boolean(laserChase);
 }
+function isPageHidden(){return document.hidden&&!window.__spiderDesktop;}
 export function startLaserChase(){
- if(laserChase||state.pet==='spider'||state.paused||systemSuspended
+ if(laserChase||state.pet==='spider'||state.paused||isPageHidden()||systemSuspended
    ||sprinting||time<clickUntil||window.__spiderDesktop?.manualActive)return false;
  const chase={phase:'lock',phaseTime:0,elapsed:0,hop:0,target:null,returnGoal:goal.clone()};
  if(!moveLaserPoint(chase))return false;
@@ -186,6 +187,22 @@ export function cancelLaserChase(){
  motion.wake();
  syncLaserButton();
  return true;
+}
+function refreshCatPose(cat){
+ cat.update(0,{position,velocity,heading,angularVelocity:0,size:state.size,speed:state.speed,sprinting,
+  gesture:patrol.pose,motionPose:motion.pose,idle:state.mode==='observe'});
+}
+function cancelPetActions(){
+ const stoppedChase=cancelLaserChase();
+ const cat=catAppearance;
+ if(!cat)return;
+ cat.cancelAction();
+ if(stoppedChase){
+  velocity.set(0,0,0);
+  cat.speedBlend=cat.sprintBlend=cat.turnSmooth=0;
+  cat.headYaw=cat.gazeYaw=0;
+ }
+ if(cat.active){refreshCatPose(cat);capturePreviousPose();}
 }
 function advanceLaserChase(dt){
  const chase=laserChase;
@@ -410,7 +427,7 @@ function animate(now){
  scheduleFrame();
  const workStart=performance.now();
  const elapsed=clamp((now-last)/1000,0,.25);last=now;
- if(!state.paused){
+ if(!state.paused&&!isPageHidden()){
   accumulator+=elapsed;
   while(accumulator+1e-9>=simulationStep){capturePreviousPose();time+=simulationStep;frameCount++;updateMotion(simulationStep);accumulator=Math.max(0,accumulator-simulationStep);}
  }
@@ -445,6 +462,7 @@ if(suspendBridge){
   if(suspended){
    if(rafId!==null)cancelAnimationFrame(rafId);
    rafId=null;
+   cancelPetActions();
   }else{
    last=performance.now();
    scheduleFrame();
@@ -464,6 +482,7 @@ if(suspendBridge){
  scheduleFrame();
 }
 window.addEventListener('resize',()=>{
+ cancelPetActions();
  width=innerWidth;height=innerHeight;camera.left=-width/2;camera.right=width/2;camera.top=height/2;camera.bottom=-height/2;camera.updateProjectionMatrix();renderer.setSize(width,height);
  const p=position.clone().project(camera);if(Math.abs(p.x)>.75||Math.abs(p.y)>.7){init();legs.forEach(l=>{l.initialized=false;l.stepping=false;});updateMotion(0);}
  chooseGoal();capturePreviousPose();accumulator=0;
@@ -486,7 +505,7 @@ function setPet(pet){
  const next=PET_TYPES.has(pet)?pet:'spider';
  const wasCat=state.pet!=='spider',isCat=next!=='spider';
  if(state.pet!==next){
-  cancelLaserChase();
+  cancelPetActions();
   // Keep the companion anchored at the exact same screen pixel when changing camera pitch.
   const screenNdc=position.clone().project(camera);
   const goalNdc=goal.clone().project(camera);
@@ -512,7 +531,7 @@ function setPet(pet){
    const cat=ensureCat();
    cat.setStyle(next==='cat-cute'?'cute':'realistic');
    cat.setActive(true);
-   cat.update(0,{position,velocity,heading,angularVelocity:0,size:state.size,speed:state.speed,sprinting,gesture:patrol.pose,motionPose:motion.pose,idle:state.mode==='observe'});
+   refreshCatPose(cat);
   }else if(catAppearance){
    catAppearance.setActive(false);
    updateMotion(0);
@@ -525,10 +544,14 @@ function setPet(pet){
 document.querySelectorAll('[data-pet]').forEach(b=>b.addEventListener('click',()=>setPet(b.dataset.pet)));
 const initialPet=typeof location!=='undefined'?new URLSearchParams(location.search).get('pet'):null;
 if(initialPet&&PET_TYPES.has(initialPet))setPet(initialPet);
-function setMode(mode){state.mode=mode;sprinting=false;clickUntil=0;restUntil=0;motion.wake();document.querySelectorAll('[data-mode]').forEach(b=>{b.classList.toggle('selected',b.dataset.mode===mode);b.setAttribute('aria-pressed',String(b.dataset.mode===mode));});if(mode==='roam')chooseGoal();$('hint').innerHTML=mode==='follow'?'移动光标引导，双击位置全速冲刺':mode==='observe'?'观察它的姿态与微表情':'单击走过去 · 双击全速冲刺 <span class="key">↗</span>';}
+function setMode(mode){cancelPetActions();state.mode=mode;sprinting=false;clickUntil=0;restUntil=0;motion.wake();document.querySelectorAll('[data-mode]').forEach(b=>{b.classList.toggle('selected',b.dataset.mode===mode);b.setAttribute('aria-pressed',String(b.dataset.mode===mode));});if(mode==='roam')chooseGoal();$('hint').innerHTML=mode==='follow'?'移动光标引导，双击位置全速冲刺':mode==='observe'?'观察它的姿态与微表情':'单击走过去 · 双击全速冲刺 <span class="key">↗</span>';}
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
 $('speed').addEventListener('input',event=>{state.speed=Number(event.target.value);$('speedValue').textContent=state.speed.toFixed(2)+'×';});
-$('size').addEventListener('input',event=>{state.size=Number(event.target.value);$('sizeValue').textContent=state.size.toFixed(2)+'×';});
+$('size').addEventListener('input',event=>{
+ const size=Number(event.target.value);
+ if(state.size!==size){state.size=size;cancelPetActions();}
+ $('sizeValue').textContent=state.size.toFixed(2)+'×';
+});
 $('size').value=state.size;$('sizeValue').textContent=state.size.toFixed(2)+'×';
 $('feet').addEventListener('click',()=>{state.feet=!state.feet;$('feet').setAttribute('aria-pressed',String(state.feet));if(state.paused)legs.forEach(l=>l.marker.visible=l.dot.visible=state.feet&&state.pet==='spider');});
 function pause(){state.paused=!state.paused;syncLaserButton();$('pause').innerHTML=state.paused?'继续 <span>▷</span>':'暂停 <span>Ⅱ</span>';$('stateLabel').textContent=state.paused?'已暂停':'正在探索';}
@@ -537,10 +560,15 @@ $('laserChase')?.addEventListener('click',startLaserChase);
 $('theme').addEventListener('click',()=>{state.dark=!state.dark;document.body.classList.toggle('dark',state.dark);ground.material.opacity=state.dark?.35:.16;renderer.toneMappingExposure=state.dark?1.5:1.25;});
 $('fullscreen').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else $('hint').textContent='当前浏览器暂不支持全屏，可隐藏工具栏观察';}catch{$('hint').textContent='请在独立标签页中使用全屏';}});
 window.addEventListener('keydown',e=>{if(e.code==='Space'&&!['INPUT','BUTTON'].includes(document.activeElement.tagName)){e.preventDefault();pause();}});
-document.addEventListener('visibilitychange',()=>{last=performance.now();});
+document.addEventListener('visibilitychange',()=>{
+ last=performance.now();
+ if(isPageHidden())cancelPetActions();
+ syncLaserButton();
+});
 window.__spider={state,legs,position,velocity,goal,renderer,camera,scene,motion,gait,appearance,patrol,setPet,
  get catAppearance(){return catAppearance;},
  get laserChase(){return laserChase;},startLaserChase,cancelLaserChase,
+ cancelPetActions,
  commandMove,
  cancelManual(){sprinting=false;clickUntil=0;motion.skid=null;skidEffects.age=1;
   window.__spiderDesktop?.cancelManual();
