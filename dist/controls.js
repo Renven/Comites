@@ -9,6 +9,7 @@ let strings = desktopStrings();
 let queue = Promise.resolve();
 let pendingColor = undefined;
 let flushingColor = false;
+let sendingAction = false;
 const disposers = [];
 
 function report(error) {
@@ -66,6 +67,7 @@ function render(next) {
     button.setAttribute('aria-pressed', String(selected));
   });
   const isSpider = currentPet === 'spider';
+  renderLaserButton();
   document.querySelectorAll('.color-section, .preset-section').forEach(section => {
     section.hidden = !isSpider;
   });
@@ -90,6 +92,12 @@ function render(next) {
   $('status').classList.remove('error');
   $('status').textContent = !settings.visible ? strings.hiddenStatus
     : settings.paused ? strings.pausedStatus : strings.readyStatus;
+}
+
+function renderLaserButton() {
+  const button = $('laserChase');
+  button.hidden = !settings?.pet || settings.pet === 'spider';
+  button.disabled = button.hidden || settings.paused || !settings.visible || sendingAction;
 }
 
 function send(type, value) {
@@ -145,6 +153,19 @@ $('resetColor').addEventListener('click', () => {
 for (const key of ['paused', 'visible', 'allowCrossScreen', 'avoidPointer', 'autoStart']) {
   $(key).addEventListener('click', () => send(key, !settings[key]));
 }
+$('laserChase').addEventListener('click', async event => {
+  if (event.currentTarget.disabled) return;
+  sendingAction = true;
+  renderLaserButton();
+  try {
+    await invoke('trigger_pet_action', {action: 'laser-chase'});
+  } catch (error) {
+    report(error);
+  } finally {
+    sendingAction = false;
+    renderLaserButton();
+  }
+});
 window.addEventListener('keydown', event => {
   if (event.code === 'Space' && !['INPUT', 'BUTTON'].includes(document.activeElement.tagName)) {
     event.preventDefault();

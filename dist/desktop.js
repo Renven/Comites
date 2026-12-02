@@ -540,6 +540,11 @@ window.addEventListener('keydown', event => {
 try {
   await subscribeSystemSuspend(window.__TAURI__, applySystemSuspend, registerCleanup);
   cleanup.push(await listen('pet-settings', event => apply(event.payload)));
+  cleanup.push(await listen('pet-action', ({payload}) => {
+    if (payload?.action !== 'laser-chase' || !Number.isSafeInteger(payload.epoch) || !acceptInput(payload)
+      || !settings?.visible || settings.paused || settings.pet === 'spider') return;
+    spider?.startLaserChase();
+  }));
   cleanup.push(await listen('pet-relocate', event => {
     if (acceptInput(event.payload)) behavior?.relocate(event.payload);
   }));

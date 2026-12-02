@@ -161,6 +161,12 @@ function moveLaserPoint(chase){
  }
  return false;
 }
+function syncLaserButton(){
+ const button=$('laserChase');
+ if(!button)return;
+ button.hidden=state.pet==='spider';
+ button.disabled=button.hidden||state.paused||systemSuspended||Boolean(laserChase);
+}
 export function startLaserChase(){
  if(laserChase||state.pet==='spider'||state.paused||systemSuspended
    ||sprinting||time<clickUntil||window.__spiderDesktop?.manualActive)return false;
@@ -169,6 +175,7 @@ export function startLaserChase(){
  laserChase=chase;
  catAppearance.cancelAction();
  motion.wake();
+ syncLaserButton();
  return true;
 }
 export function cancelLaserChase(){
@@ -177,6 +184,7 @@ export function cancelLaserChase(){
  laserChase=null;
  setLaserDot(null);
  motion.wake();
+ syncLaserButton();
  return true;
 }
 function advanceLaserChase(dt){
@@ -433,6 +441,7 @@ if(suspendBridge){
   if(closed)return;
   receivedPower=true;
   systemSuspended=suspended;
+  syncLaserButton();
   if(suspended){
    if(rafId!==null)cancelAnimationFrame(rafId);
    rafId=null;
@@ -511,6 +520,7 @@ function setPet(pet){
   capturePreviousPose();
  }
  document.querySelectorAll('[data-pet]').forEach(b=>{b.classList.toggle('selected',b.dataset.pet===next);b.setAttribute('aria-pressed',String(b.dataset.pet===next));});
+ syncLaserButton();
 }
 document.querySelectorAll('[data-pet]').forEach(b=>b.addEventListener('click',()=>setPet(b.dataset.pet)));
 const initialPet=typeof location!=='undefined'?new URLSearchParams(location.search).get('pet'):null;
@@ -521,8 +531,9 @@ $('speed').addEventListener('input',event=>{state.speed=Number(event.target.valu
 $('size').addEventListener('input',event=>{state.size=Number(event.target.value);$('sizeValue').textContent=state.size.toFixed(2)+'×';});
 $('size').value=state.size;$('sizeValue').textContent=state.size.toFixed(2)+'×';
 $('feet').addEventListener('click',()=>{state.feet=!state.feet;$('feet').setAttribute('aria-pressed',String(state.feet));if(state.paused)legs.forEach(l=>l.marker.visible=l.dot.visible=state.feet&&state.pet==='spider');});
-function pause(){state.paused=!state.paused;$('pause').innerHTML=state.paused?'继续 <span>▷</span>':'暂停 <span>Ⅱ</span>';$('stateLabel').textContent=state.paused?'已暂停':'正在探索';}
+function pause(){state.paused=!state.paused;syncLaserButton();$('pause').innerHTML=state.paused?'继续 <span>▷</span>':'暂停 <span>Ⅱ</span>';$('stateLabel').textContent=state.paused?'已暂停':'正在探索';}
 $('pause').addEventListener('click',pause);
+$('laserChase')?.addEventListener('click',startLaserChase);
 $('theme').addEventListener('click',()=>{state.dark=!state.dark;document.body.classList.toggle('dark',state.dark);ground.material.opacity=state.dark?.35:.16;renderer.toneMappingExposure=state.dark?1.5:1.25;});
 $('fullscreen').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else $('hint').textContent='当前浏览器暂不支持全屏，可隐藏工具栏观察';}catch{$('hint').textContent='请在独立标签页中使用全屏';}});
 window.addEventListener('keydown',e=>{if(e.code==='Space'&&!['INPUT','BUTTON'].includes(document.activeElement.tagName)){e.preventDefault();pause();}});

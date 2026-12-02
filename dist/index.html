@@ -24,7 +24,7 @@
     <div class="modes" role="group" aria-label="行为模式"><button data-mode="roam" class="selected">自主巡逻</button><button data-mode="follow">跟随鼠标</button><button data-mode="observe">原地观察</button></div>
     <label class="range-row"><span>移动速度</span><input id="speed" type="range" min="0.35" max="3" step="0.05" value="1.25" aria-label="移动速度"><output id="speedValue">1.25×</output></label>
     <label class="range-row"><span>身体大小</span><input id="size" type="range" min="0.35" max="2.1" step="0.05" value="0.5" aria-label="身体大小"><output id="sizeValue">0.50×</output></label>
-    <div class="panel-bottom"><button id="feet" class="toggle" aria-pressed="false"><span class="switch"></span>显示落脚点</button><button id="pause" class="text-button">暂停 <span>Ⅱ</span></button></div>
+    <div class="panel-bottom"><button id="feet" class="toggle" aria-pressed="false"><span class="switch"></span>显示落脚点</button><button id="laserChase" class="text-button" type="button" hidden disabled>追激光点</button><button id="pause" class="text-button">暂停 <span>Ⅱ</span></button></div>
   </aside>
   <footer><span>蓄力 / 阔步爆发 / 惯性刹车</span><span id="hint">单击走过去 · 双击全速冲刺 <span class="key">↗</span></span></footer>
   <div id="error" hidden>三维画面未能启动，请使用开启硬件加速的 Chrome 或 Safari 刷新重试。</div>

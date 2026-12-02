@@ -271,8 +271,8 @@ Windows 原生采样在解锁后通过隔离 WebView2 悬浮窗完成。从仓�
 | [x] 17 | 把前三个动作接入闲置触发。只在速度低于现有停稳门槛且没有移动指令时启动，用现有更新循环安排间隔，保持 Windows 静止 `24fps` 不升频。 | 固定触发顺序可在写实和治愈版逐个复现动作。观察模式停稳可触发，行走、冲刺、避让和手动移动中不会主动起动作。手动指令在下一模拟步取得控制。三个动作均严格满足**≤ 步骤 03 静止基线**。 |
 | [x] 18 | 在 `dist/app.js` 绘制可复用的极简激光点，排除阴影与视口包围盒。沿用单窗口，把目标约束在当前视口内可见的安全区域。 | 点与地面对齐，重复启停节点数不增加，点消失后无残影。对照同一猫姿态下红点开启和关闭的尺寸，视口与画布面积相同。 |
 | [x] 19 | 按**反例 7** 实现猫科锁定四拍的前两拍：眼球先导+瞳孔放大+低伏扭屁股蓄力，再关闭蜘蛛 `skid` 打滑把有限近距离/短跳目标交给现有移动与 `DesktopBehavior` 边界逻辑。 | 模拟测试验证先注视蓄力、后移动。点与猫始终位于当前屏幕允许的活动区，靠任务栏与屏幕边缘时仍可走完，无瞬移、无蜘蛛式急停滑行。手动移动、冲刺或鼠标避让能按现有优先级打断追逐。 |
-| [ ] 20 | 给追逐增加凌空扑拍与抬爪疑惑确认阶段；超时或收到取消时立即收点、清空目标、校验视口未膨胀并交还活动模式。 | 近距离到达、超时和取消三个用例均可重复通过。每次结束后点不可见、追逐目标清空、原活动模式恢复，原巡逻和跟随可继续。两种风格的追逐和收尾均满足**≤ 步骤 03 基线**。 |
-| [ ] 21 | 接通一次性用户触发。网页版按钮直接调入口；桌面端按**反例 8** 新增不落盘的瞬态 Tauri 命令 `trigger_pet_action` → `emit('pet-action')`，复用 `acceptInput` 的 epoch 校验，不走持久化 `update_settings`。 | 两个入口都能触发同一个动作。暂停、隐藏或蜘蛛状态下拒绝触发。连续点击只保留一次正在进行的追逐，重启应用后零遗留请求且不改写配置文件。 |
+| [x] 20 | 给追逐增加凌空扑拍与抬爪疑惑确认阶段；超时或收到取消时立即收点、清空目标、校验视口未膨胀并交还活动模式。 | 近距离到达、超时和取消三个用例均可重复通过。每次结束后点不可见、追逐目标清空、原活动模式恢复，原巡逻和跟随可继续。两种风格的追逐和收尾均满足**≤ 步骤 03 基线**。 |
+| [x] 21 | 接通一次性用户触发。网页版按钮直接调入口；桌面端按**反例 8** 新增不落盘的瞬态 Tauri 命令 `trigger_pet_action` → `emit('pet-action')`，复用 `acceptInput` 的 epoch 校验，不走持久化 `update_settings`。 | 两个入口都能触发同一个动作。暂停、隐藏或蜘蛛状态下拒绝触发。连续点击只保留一次正在进行的追逐，重启应用后零遗留请求且不改写配置文件。 |
 | [ ] 22 | 走查动作生命周期。切换角色或活动模式时清理临时姿势和目标，暂停时冻结进度，系统挂起时按现有帧时钟停更并清理未完成的追逐。 | 每种动作在写实和治愈版都分别验证自然结束、移动或冲刺打断、切换角色、暂停及挂起恢复。恢复后无积攒的动作、残留激光点、膨胀视口或错位姿势。视口和挂起专项测试通过，同时通过暂停、隐藏与挂起的性能检查。 |
 
 步骤 10 已通过 `npm.cmd run check` 和 48 项 Node 回归。双风格以固定 `1/24` 秒步进重放三个动作，验证互斥、停止时钟、巡逻姿势权重、结束与取消。IK 检查可达、超伸、折叠和退化输入下的两节骨长。肩带及骨盆使用普通关节分组，原有蒙皮尾巴保留。
@@ -299,7 +299,9 @@ Windows 原生采样在解锁后通过隔离 WebView2 悬浮窗完成。从仓�
 
 步骤 20 已通过双风格的四拍、自然结束、超时与取消功能检测。扑拍峰值时四爪离地，落拍时收点，确认阶段抬起前爪并低头。走路、冲刺和避让均能接管。取消和超时后，巡逻与跟随各自恢复原目标控制。连续帧的裁切范围维持 384×384。关键帧拼图保存在 `output/catcat-baseline/f63987a/20-webgl/20-four-beats.png`，单张均以 384×384 的 WebGL 画布生成。
 
-步骤 20 待 Windows 原生性能放行。`20-native-stderr.log` 记录了 `session_locked=true` 与 `display_off=true`，原生取证在采样前停止。唤醒后使用 `output/catcat-baseline/capture-20-native.mjs --candidate --laser-visuals` 补齐原生画面，再以 `output/catcat-baseline/compare-20.mjs` 补齐四个同窗场景。两种风格的追逐与步骤 03 行走基线配对，收尾与静止基线配对。通过后勾选步骤 20，再接入步骤 21。
+步骤 20 的 Windows 原生取证经独立复验放行 `473b4c3`。`output/catcat-baseline/f63987a/20-native-comparison.json` 的 `passed: true` 覆盖四场景 12 对样本和 28/28 项成本门槛。追逐与步骤 03 行走基线配对，收尾与静止基线配对。CPU 配对中位差依次为 −0.413、−0.064、−0.452、−0.0015 核，平均与峰值 GPU 全部达标，P95 下降 16%–46%。19,380 帧均维持 384×384，收尾恢复 41.667 ms 原生请求间隔。双风格的 10 张原生关键帧见 `output/catcat-baseline/f63987a/20-visuals/`。
+
+步骤 21 的网页按钮和桌面 `pet-action` 事件共用 `startLaserChase()`。桌面控制面板只发送 `trigger_pet_action`，Rust 限制调用窗口和可用状态，并随事件发出当前 epoch。桌面接收端要求有效且当前的 epoch，动作入口防止重入。网页与控制面板专项覆盖角色、暂停、隐藏及快速连点，Node 回归 58/58。指定的 `cargo check` 与 `cargo test` 通过，Rust 31/31。日志见 `output/catcat-baseline/f63987a/21-cargo-check.txt` 和 `21-cargo-test.txt`。
 
 ## 最终验收
 
@@ -313,7 +315,7 @@ Windows 原生采样在解锁后通过隔离 WebView2 悬浮窗完成。从仓�
 
 ```powershell
 npm.cmd run check
-node --test scripts/check-cat.mjs scripts/check-desktop-routing.mjs scripts/check-desktop-clock.mjs scripts/check-desktop-suspend.mjs scripts/check-desktop-viewport.mjs scripts/check-desktop-i18n.mjs scripts/check-desktop-color.mjs
+node --test scripts/check-cat.mjs scripts/check-desktop-routing.mjs scripts/check-desktop-clock.mjs scripts/check-desktop-suspend.mjs scripts/check-desktop-viewport.mjs scripts/check-desktop-i18n.mjs scripts/check-desktop-color.mjs scripts/check-desktop-pet-action.mjs
 ```
 
 步骤 25 的 CPU 报告同时列出原始中位数和同窗配对差。针对宿主进程波动，以 `pairedDelta ≤ 0` 判定进程组 CPU 零增量，帧工作耗时中位数与 P95、平均与峰值 GPU、主绘制次数与三角形数量继续按严格零增量核对。

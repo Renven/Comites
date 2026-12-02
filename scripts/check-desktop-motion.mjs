@@ -8,8 +8,8 @@ import {createContentBounds, chooseViewport} from '../dist/desktop-viewport.js';
 // No motion, gait, model or desktop-routing implementation is mocked.
 const elements = new Map();
 const element = id => {
-  if (!elements.has(id)) elements.set(id, {style: {}, value: '', textContent: '', classList: {toggle() {}},
-    addEventListener() {}, setAttribute() {}, append() {}});
+  if (!elements.has(id)) elements.set(id, {style: {}, value: '', textContent: '', events: {}, classList: {toggle() {}},
+    addEventListener(type, handler) { this.events[type] = handler; }, setAttribute() {}, append() {}});
   return elements.get(id);
 };
 const listeners = new Map();
@@ -451,6 +451,8 @@ function checkLaserChase() {
   const {workArea} = display;
   const edge = {x: workArea.x + workArea.width - 56, y: workArea.y + workArea.height - 56};
   const center = {x: workArea.x + workArea.width / 2, y: workArea.y + workArea.height / 2};
+  const button = element('laserChase');
+  assert.equal(button.events.click(), false);
   for (const pet of ['cat-realistic', 'cat-cute']) {
     spider.setPet(pet);
     const cat = spider.catAppearance;
@@ -460,7 +462,10 @@ function checkLaserChase() {
       spider.motion.heading = heading;
       cat.headYaw = cat.gazeYaw = 0;
       const before = spider.position.clone();
-      assert(spider.startLaserChase());
+      assert.equal(button.disabled, false);
+      assert(button.events.click());
+      assert.equal(button.disabled, true);
+      assert.equal(button.events.click(), false);
       step();
       assert.ok(Math.abs(cat.gazeYaw) > Math.abs(cat.headYaw));
       assert.ok(rig.pupilAxes.value.x > rig.restingPupil.x);
@@ -497,6 +502,7 @@ function checkLaserChase() {
         assert(spider.position.distanceTo(previous) < 5);
       }
       assert.equal(spider.laserChase, null);
+      assert.equal(button.disabled, false);
       assert.equal(dot.visible, false);
       assert.equal(spider.state.mode, 'observe');
       assert.ok(spider.position.distanceTo(before) > 20);

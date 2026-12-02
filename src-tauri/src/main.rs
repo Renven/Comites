@@ -19,6 +19,28 @@ use tauri::{
 #[derive(Default)]
 struct DesktopState(Mutex<Settings>);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+enum PetAction {
+    LaserChase,
+}
+
+#[derive(Clone, Copy, serde::Serialize)]
+struct PetActionEvent {
+    action: PetAction,
+    epoch: u64,
+}
+
+impl PetAction {
+    fn event(self, settings: &Settings, power: power::PowerSnapshot) -> Option<PetActionEvent> {
+        (settings.visible && !settings.paused && settings.pet != Pet::Spider && !power.suspended)
+            .then_some(PetActionEvent {
+                action: self,
+                epoch: power.epoch,
+            })
+    }
+}
+
 const DEFAULT_FRAME_INTERVAL_US: u64 = 16_667;
 const MIN_FRAME_INTERVAL_US: u64 = 16_667;
 const MAX_FRAME_INTERVAL_US: u64 = 100_000;
@@ -183,6 +205,23 @@ fn update_settings(
 ) -> DesktopResult<Settings> {
     authorize(&window)?;
     update(&app, command)
+}
+
+#[tauri::command]
+fn trigger_pet_action(
+    window: WebviewWindow,
+    app: tauri::AppHandle,
+    action: PetAction,
+) -> DesktopResult<bool> {
+    if window.label() != "controls" {
+        return Err("Only the control panel can trigger a pet action".into());
+    }
+    let Some(event) = action.event(&settings(&app)?, app.state::<FrameClock>().snapshot()) else {
+        return Ok(false);
+    };
+    app.emit_to("pet", "pet-action", event)
+        .map_err(|error| error.to_string())?;
+    Ok(true)
 }
 
 fn show_pet_window(window: &WebviewWindow) -> DesktopResult<()> {
@@ -622,9 +661,30 @@ fn configure_windows(window: &WebviewWindow) -> tauri::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_pet_ex_style, clamp_frame_interval_us, handle_tray_open_with,
-        DEFAULT_FRAME_INTERVAL_US, MAX_FRAME_INTERVAL_US, MIN_FRAME_INTERVAL_US,
+        apply_pet_ex_style, clamp_frame_interval_us, handle_tray_open_with, power::PowerSnapshot,
+        Pet, PetAction, Settings, DEFAULT_FRAME_INTERVAL_US, MAX_FRAME_INTERVAL_US, MIN_FRAME_INTERVAL_US,
     };
+
+    #[test]
+    fn pet_action_uses_current_epoch_and_requires_an_available_cat() {
+        let action = PetAction::LaserChase;
+        let awake = PowerSnapshot { suspended: false, epoch: 8 };
+        let mut settings = Settings::default();
+        assert!(action.event(&settings, awake).is_none());
+
+        for pet in [Pet::CatRealistic, Pet::CatCute] {
+            settings.pet = pet;
+            let event = action.event(&settings, awake).unwrap();
+            assert_eq!(event.action, action);
+            assert_eq!(event.epoch, 8);
+        }
+        assert!(action.event(&settings, PowerSnapshot { suspended: true, epoch: 9 }).is_none());
+        settings.paused = true;
+        assert!(action.event(&settings, awake).is_none());
+        settings.paused = false;
+        settings.visible = false;
+        assert!(action.event(&settings, awake).is_none());
+    }
 
     #[test]
     fn pet_ex_style_preserves_existing_bits_and_sets_overlay_flags() {
@@ -750,6 +810,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_settings,
             update_settings,
+            trigger_pet_action,
             pet_ready,
             cursor_position,
             desktop_layout,
